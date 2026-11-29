@@ -146,6 +146,23 @@ $ gup version
 ### Update all binaries
 `gup update` updates every binary under `$GOBIN` in parallel.
 
+Rebuilds reuse recorded tags and supported compiler and linker flags. On the
+same target, gup can also keep a non-default executable mode, a CPU level such
+as `GOAMD64=v4`, or cgo disabled.
+
+Your Go settings take precedence on every rebuild. For example,
+`GOFLAGS=-tags=lab gup update` uses the tag list `lab` for every tool. A
+nonempty shell variable overrides the value saved with `go env -w`. Path
+trimming follows the caller's `GOFLAGS` on both update and import.
+
+If you move an Intel Mac tool to Apple Silicon, gup can rebuild it in place for
+the local Go architecture. It warns when it changes the architecture. Go rejects a
+cross-compile that would put the executable in a different directory.
+
+Run `gup update --reset-build-settings tool` to rebuild a tool with your current
+Go settings, even if its version is up to date. A successful reset also clears
+that tool's saved build settings from the selected config. A pinned tool keeps its pin.
+
 ![update](./doc/img/update.gif)
 
 ### Update the specified binary
@@ -307,17 +324,22 @@ gup:HINT : The module no longer provides this command at its import path. The pr
 ```
 
 ### Export and import the tool set
-`gup export` writes each tool's import path, version, and update channel to `gup.json`, and `gup import` installs that set on another machine. The schema and the lookup order are in the [reference](https://nao1215.github.io/gup/reference/#gupjson).
+`gup export` writes each tool's import path, version and update channel. A
+fresh export uses schema v1, or v2 if any tool is pinned. To take build tags
+and other portable flags to another machine, run
+`gup export --preserve-build-settings --file tools.json`. The file uses v3
+only when at least one tool has flags to save. See the [configuration reference](https://nao1215.github.io/gup/reference/#gupjson).
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 3,
   "packages": [
     {
       "name": "gal",
       "import_path": "github.com/nao1215/gal/cmd/gal",
       "version": "v1.1.1",
-      "channel": "latest"
+      "channel": "latest",
+      "build_settings": {"-tags": "netgo,osusergo"}
     },
     {
       "name": "posixer",
@@ -328,6 +350,10 @@ gup:HINT : The module no longer provides this command at its import path. The pr
   ]
 }
 ```
+
+Edit the flags in `tools.json` and run `gup import --file tools.json` to apply
+them. Re-exporting to that file keeps your edits. The destination selects its
+own OS, CPU settings, cgo and executable mode.
 
 Copy `gup.json` to the other machine (or keep it in your dotfiles) before running `gup import` there.
 

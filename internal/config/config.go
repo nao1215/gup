@@ -19,17 +19,12 @@ import (
 // ConfigFileName is gup command configuration file.
 const ConfigFileName = "gup.json"
 
-// Config schema versions. v1 is the original format (latest/main/master
-// channels only). v2 adds the "pinned" channel, whose entries carry a concrete
-// target version. A gup.json is written as v2 only when it actually contains a
-// pinned package, so environments with no pins keep producing the v1 format an
-// older gup can still read. Writing "channel": "pinned" into a v1 file would be
-// unsafe because an older gup normalizes unknown channels to @latest; emitting
-// v2 instead makes an older gup fail fast on the unsupported schema_version
-// rather than silently unpin the package.
+// Write the oldest schema that can represent the toolset. Older gup releases
+// reject newer schemas before they can drop a pin or ignore build settings.
 const (
 	configSchemaVersionV1 = 1
 	configSchemaVersionV2 = 2
+	configSchemaVersionV3 = 3
 )
 
 // Placeholder version strings that are normalized to "latest" when persisted,
@@ -47,10 +42,11 @@ type configFile struct {
 }
 
 type configPackage struct {
-	Name       string `json:"name"`
-	ImportPath string `json:"import_path"`
-	Version    string `json:"version"`
-	Channel    string `json:"channel"`
+	Name          string               `json:"name"`
+	ImportPath    string               `json:"import_path"`
+	Version       string               `json:"version"`
+	Channel       string               `json:"channel"`
+	BuildSettings goutil.BuildSettings `json:"build_settings,omitzero"`
 }
 
 // FilePath return configuration-file path.
@@ -152,9 +148,9 @@ func parseConf(raw []byte, path string) ([]goutil.Package, error) {
 	if err := json.Unmarshal(raw, &conf); err != nil {
 		return nil, fmt.Errorf("%s is not valid JSON: %w", path, err)
 	}
-	if conf.SchemaVersion != configSchemaVersionV1 && conf.SchemaVersion != configSchemaVersionV2 {
-		return nil, fmt.Errorf("%s has unsupported schema_version: %d (supported: %d, %d)",
-			path, conf.SchemaVersion, configSchemaVersionV1, configSchemaVersionV2)
+	if conf.SchemaVersion < configSchemaVersionV1 || conf.SchemaVersion > configSchemaVersionV3 {
+		return nil, fmt.Errorf("%s has unsupported schema_version: %d (supported: %d, %d, %d)",
+			path, conf.SchemaVersion, configSchemaVersionV1, configSchemaVersionV2, configSchemaVersionV3)
 	}
 
 	pkgs := make([]goutil.Package, 0, len(conf.Packages))
@@ -174,9 +170,27 @@ func parseConf(raw []byte, path string) ([]goutil.Package, error) {
 			return nil, fmt.Errorf("%s package %q: %w", path, name, err)
 		}
 
+		// An empty object opts this tool out of future captures. Old readers
+		// can import it with the same settings as an absent field.
+		if len(v.BuildSettings) > 0 && conf.SchemaVersion < configSchemaVersionV3 {
+			return nil, fmt.Errorf("%s package %q: build_settings requires schema_version %d", path, name, configSchemaVersionV3)
+		}
+		// Earlier v3 exports included -trimpath. Leave it to the caller's GOFLAGS.
+		if value := v.BuildSettings["-trimpath"]; value == "true" || value == "false" {
+			delete(v.BuildSettings, "-trimpath")
+			if len(v.BuildSettings) == 0 {
+				v.BuildSettings = nil
+			}
+		}
+		for key, value := range v.BuildSettings {
+			if !goutil.SupportedBuildSetting(key, value) {
+				return nil, fmt.Errorf("%s package %q: unsupported build setting or value for %q", path, name, key)
+			}
+		}
+
 		pinnedVersion := ""
 		if channel == goutil.UpdateChannelPinned {
-			// A pinned channel is only meaningful in schema v2. An older gup writes
+			// Pins require at least schema v2. An older gup writes
 			// v1 and normalizes unknown channels to @latest, so a v1 file that claims
 			// "pinned" is ambiguous/hand-edited: fail fast instead of guessing.
 			if conf.SchemaVersion < configSchemaVersionV2 {
@@ -201,6 +215,7 @@ func parseConf(raw []byte, path string) ([]goutil.Package, error) {
 			GoVersion:     new(goVer),
 			UpdateChannel: channel,
 			PinnedVersion: pinnedVersion,
+			BuildSettings: v.BuildSettings,
 		})
 	}
 
@@ -221,10 +236,11 @@ func WriteConfFile(file io.Writer, pkgs []goutil.Package) error {
 			return fmt.Errorf("can't write package %q: %w", v.Name, err)
 		}
 		conf.Packages = append(conf.Packages, configPackage{
-			Name:       v.Name,
-			ImportPath: v.ImportPath,
-			Version:    version,
-			Channel:    string(channel),
+			Name:          v.Name,
+			ImportPath:    v.ImportPath,
+			Version:       version,
+			Channel:       string(channel),
+			BuildSettings: v.BuildSettings,
 		})
 	}
 
@@ -256,17 +272,18 @@ func normalizeConfVersion(version string) string {
 	return version
 }
 
-// schemaVersionFor picks the schema version to write: v2 when any package is
-// pinned (so the "pinned" channel is only ever emitted under a schema that
-// understands it), otherwise v1 so environments without pins keep producing a
-// file an older gup can read unchanged.
+// schemaVersionFor picks the oldest schema that can represent every entry.
 func schemaVersionFor(pkgs []goutil.Package) int {
-	for _, v := range pkgs {
-		if goutil.NormalizeUpdateChannel(string(v.UpdateChannel)) == goutil.UpdateChannelPinned {
-			return configSchemaVersionV2
+	version := configSchemaVersionV1
+	for _, p := range pkgs {
+		if len(p.BuildSettings) > 0 {
+			return configSchemaVersionV3
+		}
+		if goutil.NormalizeUpdateChannel(string(p.UpdateChannel)) == goutil.UpdateChannelPinned {
+			version = configSchemaVersionV2
 		}
 	}
-	return configSchemaVersionV1
+	return version
 }
 
 // versionForChannel returns the version string to persist for a package. For a

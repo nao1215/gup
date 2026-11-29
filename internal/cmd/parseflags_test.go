@@ -66,6 +66,7 @@ func TestParseUpdateFlags_values(t *testing.T) {
 		testFlagNotify,
 		testFlagJobs, "3",
 		"--ignore-go-update",
+		"--reset-build-settings",
 		"--json",
 		"--quiet",
 		"--timeout", "5m",
@@ -85,18 +86,19 @@ func TestParseUpdateFlags_values(t *testing.T) {
 	}
 
 	want := updateOpts{
-		dryRun:         true,
-		notify:         true,
-		cpus:           3,
-		ignoreGoUpdate: true,
-		jsonOut:        true,
-		quiet:          true,
-		timeout:        5 * time.Minute,
-		excludePkgList: []string{"foo", "bar"},
-		mainPkgNames:   []string{"m1"},
-		masterPkgNames: []string{"m2"},
-		latestPkgNames: []string{"l1"},
-		confFile:       "/tmp/gup.json",
+		dryRun:             true,
+		notify:             true,
+		cpus:               3,
+		ignoreGoUpdate:     true,
+		resetBuildSettings: true,
+		jsonOut:            true,
+		quiet:              true,
+		timeout:            5 * time.Minute,
+		excludePkgList:     []string{"foo", "bar"},
+		mainPkgNames:       []string{"m1"},
+		masterPkgNames:     []string{"m2"},
+		latestPkgNames:     []string{"l1"},
+		confFile:           "/tmp/gup.json",
 	}
 	if diff := cmp.Diff(want, opts, cmp.AllowUnexported(updateOpts{})); diff != "" {
 		t.Errorf("parseUpdateFlags() mismatch (-want +got):\n%s", diff)
@@ -227,6 +229,7 @@ func registerUpToUpdate(stopAt string) *cobra.Command {
 		{fnNotify, func() { f.BoolP(fnNotify, "N", false, "") }},
 		{fnJobs, func() { f.IntP(fnJobs, "j", 1, "") }},
 		{fnIgnoreGoUpdate, func() { f.Bool(fnIgnoreGoUpdate, false, "") }},
+		{resetBuildSettingsFlag, func() { f.Bool(resetBuildSettingsFlag, false, "") }},
 		{fnJSON, func() { f.Bool(fnJSON, false, "") }},
 		{fnQuiet, func() { f.BoolP(fnQuiet, "q", false, "") }},
 		{timeoutFlagName, func() { f.Duration(timeoutFlagName, 0, "") }},
@@ -250,7 +253,7 @@ func registerUpToUpdate(stopAt string) *cobra.Command {
 func TestParseUpdateFlags_perFlagError(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{
-		fnDryRun, fnNotify, fnJobs, fnIgnoreGoUpdate, fnJSON, fnQuiet,
+		fnDryRun, fnNotify, fnJobs, fnIgnoreGoUpdate, resetBuildSettingsFlag, fnJSON, fnQuiet,
 		timeoutFlagName, fnExclude, fnMain, fnMaster, latestKeyword, fileFlagName,
 	} {
 		t.Run(name, func(t *testing.T) {

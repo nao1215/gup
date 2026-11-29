@@ -19,6 +19,10 @@ type Package struct {
 	Version *Version
 	// GoVersion stores version of Go toolchain
 	GoVersion *Version
+	// BuildSettings are the settings recorded in the installed binary.
+	BuildSettings BuildSettings `json:"-"`
+	// SkippedBuildSettings names recorded build options gup cannot reuse.
+	SkippedBuildSettings []string `json:"-"`
 	// UpdateChannel stores preferred update channel.
 	UpdateChannel UpdateChannel
 	// PinnedVersion is the concrete target version when UpdateChannel is

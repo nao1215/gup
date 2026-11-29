@@ -247,6 +247,18 @@ func TestReadConfFile_InvalidFormat(t *testing.T) {
 			content: `{"schema_version": 99, "packages": []}`,
 		},
 		{
+			name:    "build settings in an older schema",
+			content: `{"schema_version":2,"packages":[{"name":"a","import_path":"example.com/a","version":"latest","build_settings":{"-tags":"netgo"}}]}`,
+		},
+		{
+			name:    "unsupported setting in a manifest",
+			content: `{"schema_version":3,"packages":[{"name":"a","import_path":"example.com/a","version":"latest","build_settings":{"GOFLAGS":"-a"}}]}`,
+		},
+		{
+			name:    "linker setting with unsupported switches",
+			content: `{"schema_version":3,"packages":[{"name":"a","import_path":"example.com/a","version":"latest","build_settings":{"-ldflags":"-s -extld /local/linker"}}]}`,
+		},
+		{
 			name: "invalid package entry",
 			content: `{
   "schema_version": 1,

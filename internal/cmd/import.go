@@ -117,9 +117,8 @@ func runImport(p *print.Printer, cmd *cobra.Command, _ []string) int {
 }
 
 func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notification bool, cpus int, timeout time.Duration) (exitCode int) {
-	dryRunManager := goutil.NewGoPaths()
-
 	if dryRun {
+		dryRunManager := goutil.NewGoPaths()
 		if err := dryRunManager.StartDryRunMode(); err != nil {
 			pr.Err(fmt.Errorf("can not change to dry run mode: %w", err))
 			return 1
@@ -134,6 +133,18 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 		}()
 	}
 
+	binDir, err := goutil.GoBin()
+	if err != nil {
+		pr.Err(err)
+		return 1
+	}
+	for i := range pkgs {
+		flags := pkgs[i].BuildSettings.Portable()
+		if len(flags) != len(pkgs[i].BuildSettings) {
+			pr.Warn(pkgs[i].Name + ": importing portable build flags only")
+		}
+		pkgs[i].BuildSettings = flags
+	}
 	installer := func(ctx context.Context, p goutil.Package) updateResult {
 		ver, err := versionFromConfig(p)
 		if err != nil {
@@ -157,6 +168,7 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 		}
 		p.Version.Current = ver
 
+		ctx = goutil.WithBuildSettings(ctx, p.BuildSettings, binDir)
 		if err := installByVersionCtx(ctx, p.ImportPath, ver); err != nil {
 			return updateResult{
 				updated: false,

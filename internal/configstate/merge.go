@@ -7,6 +7,34 @@ import (
 	"github.com/nao1215/gup/internal/goutil"
 )
 
+// ClearSavedBuildSettings removes settings for the binaries rebuilt by a reset.
+// It reports whether the existing manifest needs to be written.
+func ClearSavedBuildSettings(saved, rebuilt []goutil.Package, renamed map[string]string) bool {
+	resetKeys := make(map[string]bool)
+	for _, p := range rebuilt {
+		for _, key := range identityKeys(p) {
+			resetKeys[key] = true
+		}
+	}
+	for oldName := range renamed {
+		resetKeys[nameIdentityKey(oldName)] = true
+	}
+	changed := false
+	for i, p := range saved {
+		if p.BuildSettings == nil {
+			continue
+		}
+		for _, key := range identityKeys(p) {
+			if resetKeys[key] {
+				saved[i].BuildSettings = nil
+				changed = true
+				break
+			}
+		}
+	}
+	return changed
+}
+
 // MergePackages merges the previously-saved config (confPkgs) with the packages
 // that were successfully processed in this run, returning the package list to
 // persist back to gup.json. Entries are keyed by the shared package identity
@@ -57,6 +85,12 @@ func MergePackages(confPkgs []goutil.Package, succeededPkgs []goutil.Package, ch
 	for _, p := range confPkgs {
 		upsert(SanitizePackage(p))
 	}
+	saved := indexSavedChannels(confPkgs)
+	for oldName, newName := range renamedPkgs {
+		if entry, ok := saved[nameIdentityKey(oldName)]; ok {
+			saved[nameIdentityKey(newName)] = entry
+		}
+	}
 	for _, p := range succeededPkgs {
 		if p.Name == "" || p.ImportPath == "" {
 			continue
@@ -74,7 +108,9 @@ func MergePackages(confPkgs []goutil.Package, succeededPkgs []goutil.Package, ch
 		persistSource := p
 		persistSource.UpdateChannel = channel
 		persistSource.PinnedVersion = pinnedVersion
+		entry, _ := saved.entryFor(p)
 		upsert(goutil.Package{
+			BuildSettings: entry.buildSettings,
 			Name:          p.Name,
 			ImportPath:    p.ImportPath,
 			Version:       &goutil.Version{Current: PersistedVersion(persistSource)},
@@ -149,6 +185,7 @@ func SanitizePackage(p goutil.Package) goutil.Package {
 	}
 
 	return goutil.Package{
+		BuildSettings: p.BuildSettings,
 		Name:          strings.TrimSpace(p.Name),
 		ImportPath:    strings.TrimSpace(p.ImportPath),
 		Version:       &goutil.Version{Current: version},

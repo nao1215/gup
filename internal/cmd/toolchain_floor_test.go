@@ -50,8 +50,7 @@ func runFloorUpdate(t *testing.T, pkg goutil.Package, goAfter string, jsonOut bo
 	var succeeded []goutil.Package
 	out = captureCheckOutput(t, func(p *print.Printer) int {
 		var code int
-		code, succeeded, _ = updateWithChannels(deps, p, []goutil.Package{pkg}, false, false, 1, false,
-			map[string]goutil.UpdateChannel{pkg.Name: goutil.UpdateChannelLatest}, nil, 0, jsonOut, false)
+		code, succeeded, _ = updateWithChannels(deps, p, []goutil.Package{pkg}, updateOpts{cpus: 1, jsonOut: jsonOut}, map[string]goutil.UpdateChannel{pkg.Name: goutil.UpdateChannelLatest}, nil)
 		if code != 0 {
 			t.Fatalf("updateWithChannels() = %d, want 0", code)
 		}
@@ -113,8 +112,7 @@ func TestUpdate_fallsBackToLocalGoWhenBinaryUnreadable(t *testing.T) {
 	deps.installedGoVersion = func(string) (string, error) { return "", errors.New("unreadable") }
 	var succeeded []goutil.Package
 	captureCheckOutput(t, func(p *print.Printer) int {
-		code, s, _ := updateWithChannels(deps, p, []goutil.Package{floorTestPkg("go1.26.2")}, false, false, 1, false,
-			map[string]goutil.UpdateChannel{floorTestName: goutil.UpdateChannelLatest}, nil, 0, false, false)
+		code, s, _ := updateWithChannels(deps, p, []goutil.Package{floorTestPkg("go1.26.2")}, updateOpts{cpus: 1}, map[string]goutil.UpdateChannel{floorTestName: goutil.UpdateChannelLatest}, nil)
 		succeeded = s
 		return code
 	})
@@ -137,9 +135,7 @@ func TestUpdatePinned_recordsTheGoActuallyUsed(t *testing.T) {
 	p.GoVersion = &goutil.Version{Current: floorGoNew, Latest: floorGoLocal}
 	var succeeded []goutil.Package
 	out := captureCheckOutput(t, func(pr *print.Printer) int {
-		code, s, _ := updateWithChannels(deps, pr, []goutil.Package{p}, false, false, 1, false,
-			map[string]goutil.UpdateChannel{p.Name: goutil.UpdateChannelPinned},
-			map[string]string{p.Name: testVersionOne}, 0, false, false)
+		code, s, _ := updateWithChannels(deps, pr, []goutil.Package{p}, updateOpts{cpus: 1}, map[string]goutil.UpdateChannel{p.Name: goutil.UpdateChannelPinned}, map[string]string{p.Name: testVersionOne})
 		succeeded = s
 		return code
 	})
@@ -162,9 +158,7 @@ func TestUpdatePinned_warnsWhenGoWentDown(t *testing.T) {
 	p := pinnedTestPkg("v1.1.0", testVersionOne)
 	p.GoVersion = &goutil.Version{Current: floorGoOld, Latest: floorGoLocal}
 	out := captureCheckOutput(t, func(pr *print.Printer) int {
-		code, _, _ := updateWithChannels(deps, pr, []goutil.Package{p}, false, false, 1, false,
-			map[string]goutil.UpdateChannel{p.Name: goutil.UpdateChannelPinned},
-			map[string]string{p.Name: testVersionOne}, 0, false, false)
+		code, _, _ := updateWithChannels(deps, pr, []goutil.Package{p}, updateOpts{cpus: 1}, map[string]goutil.UpdateChannel{p.Name: goutil.UpdateChannelPinned}, map[string]string{p.Name: testVersionOne})
 		return code
 	})
 	if !strings.Contains(out, "rebuilt with go1.26.4, older than the go1.26.6") {

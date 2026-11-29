@@ -365,25 +365,28 @@ func TestIsBranchWordByte_matchesRegexpWordClass(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// GetInstalledGoVersion
+// InstalledGoVersion
 // ---------------------------------------------------------------------------
 
-func TestGetInstalledGoVersion_helperProcess_golden(t *testing.T) {
+func TestInstalledGoVersion_helperProcess_golden(t *testing.T) {
 	// Mimic real "go version" stdout; the embedded goX.Y.Z token is extracted.
 	withHelperProcess(t, helperProcessConfig{
 		stdout: "go version " + testGoVer1224 + " linux/amd64\n",
 	})
 
-	got, err := GetInstalledGoVersion()
+	got, err := installedGoVersion()
 	if err != nil {
-		t.Fatalf("GetInstalledGoVersion() unexpected error: %v", err)
+		t.Fatalf("installedGoVersion() unexpected error: %v", err)
 	}
-	if got != testGoVer1224 {
-		t.Errorf("GetInstalledGoVersion() = %q, want %q", got, testGoVer1224)
+	if got.Version != testGoVer1224 {
+		t.Errorf("go version = %q, want %q", got.Version, testGoVer1224)
+	}
+	if got.Host != "linux/amd64" {
+		t.Errorf("go host = %q, want linux/amd64", got.Host)
 	}
 }
 
-func TestGetInstalledGoVersion_helperProcess_commandFails(t *testing.T) {
+func TestInstalledGoVersion_helperProcess_commandFails(t *testing.T) {
 	// Non-zero exit with stderr: the error reports the version-check failure and
 	// carries the stderr text.
 	withHelperProcess(t, helperProcessConfig{
@@ -391,9 +394,9 @@ func TestGetInstalledGoVersion_helperProcess_commandFails(t *testing.T) {
 		exit:   1,
 	})
 
-	_, err := GetInstalledGoVersion()
+	_, err := installedGoVersion()
 	if err == nil {
-		t.Fatal("GetInstalledGoVersion() should fail when the subprocess exits non-zero")
+		t.Fatal("installedGoVersion() should fail when the subprocess exits non-zero")
 	}
 	if !strings.Contains(err.Error(), "can't check go version") {
 		t.Errorf("error should report the go-version failure. got: %v", err)
@@ -403,16 +406,16 @@ func TestGetInstalledGoVersion_helperProcess_commandFails(t *testing.T) {
 	}
 }
 
-func TestGetInstalledGoVersion_helperProcess_noVersionToken(t *testing.T) {
+func TestInstalledGoVersion_helperProcess_noVersionToken(t *testing.T) {
 	// Exit 0 but stdout has no goX.Y.Z token: distinct stdout/exit combination
 	// that still yields an error from the regexp-miss branch.
 	withHelperProcess(t, helperProcessConfig{
 		stdout: "not a version line\n",
 	})
 
-	_, err := GetInstalledGoVersion()
+	_, err := installedGoVersion()
 	if err == nil {
-		t.Fatal("GetInstalledGoVersion() should fail when stdout has no go version token")
+		t.Fatal("installedGoVersion() should fail when stdout has no go version token")
 	}
 	if !strings.Contains(err.Error(), "can't find go version string") {
 		t.Errorf("error should report the missing version token. got: %v", err)

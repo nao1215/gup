@@ -41,7 +41,25 @@ scenarios:
           stdout:
             contains:
               - gup.test/outdated
-              - '"schema_version"'
+              - '"schema_version": 1'
+      - run:
+          command: gup export --preserve-build-settings --output
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: '"schema_version": 1'
+            not_contains: build_settings
+      - run:
+          command: go install -trimpath gup.test/outdated@v1.0.0
+      - run:
+          command: gup pin outdated v1.0.0
+      - run:
+          command: gup export --preserve-build-settings --output
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: '"schema_version": 2'
+            not_contains: build_settings
 
   - name: import --file installs the tools listed in a gup.json
     env: *iso
@@ -59,6 +77,99 @@ scenarios:
             exists: true
           stdout:
             contains: gup.test/uptodate
+
+  - name: exports build settings to a custom file and imports them into a fresh GOBIN
+    env: *iso
+    steps:
+      - run:
+          command: go install -buildmode=pie -tags=netgo,osusergo -trimpath gup.test/outdated@v1.0.0
+          env:
+            CGO_ENABLED: "0"
+      - run:
+          command: gup export --output
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: '"schema_version": 1'
+            not_contains: build_settings
+      - run:
+          command: gup export --preserve-build-settings --file tools.json
+      - assert:
+          exit_code: 0
+          stderr:
+            contains: "Go omits the original flags with -trimpath"
+          file:
+            path: tools.json
+            contains: '"-tags": "netgo,osusergo"'
+      - assert:
+          file:
+            path: tools.json
+            not_contains:
+              - CGO_ENABLED
+              - "-trimpath"
+      - run:
+          command: gup import --file tools.json
+          env:
+            GOBIN: "${workdir}/fresh"
+            CGO_ENABLED: "1"
+      - assert:
+          exit_code: 0
+      - run:
+          command: go version -m fresh/outdated
+      - assert:
+          stdout:
+            contains:
+              - v1.0.0
+              - "-tags=netgo,osusergo"
+              - "CGO_ENABLED=1"
+            not_contains: "-trimpath"
+
+  - name: keeps edited settings on export and uses them on import
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=original gup.test/outdated@v1.0.0
+      - fixture:
+          file: edited.json
+          content: |
+            {"schema_version":3,"packages":[{"name":"outdated","import_path":"gup.test/outdated","version":"v1.0.0","channel":"latest","build_settings":{"-tags":"edited","-trimpath":"false"}}]}
+      - run:
+          command: gup update --latest outdated --file edited.json
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains: "-tags=original"
+      - run:
+          command: gup export --file edited.json
+      - run:
+          command: gup import --file edited.json
+          env:
+            GOFLAGS: "-trimpath"
+      - assert:
+          exit_code: 0
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains:
+              - "-tags=edited"
+              - "-trimpath=true"
+      - fixture:
+          file: edited.json
+          content: |
+            {"schema_version":3,"packages":[{"name":"outdated","import_path":"gup.test/outdated","version":"v1.0.0","channel":"latest","build_settings":{}}]}
+      - run:
+          command: gup export --preserve-build-settings --file edited.json
+      - run:
+          command: gup export --preserve-build-settings --file edited.json
+      - assert:
+          exit_code: 0
+          file:
+            path: edited.json
+            contains:
+              - '"schema_version": 1'
+              - '"build_settings": {}'
 
   # #422: export on an empty GOBIN writes a manifest with no packages, and
   # importing that manifest is a no-op that succeeds, so the round trip holds.
@@ -81,13 +192,20 @@ scenarios:
           stderr:
             not_contains: ERROR
 
-  - name: import --dry-run reports the plan without installing anything
-    env: *iso
+  - name: import uses the saved GOBIN and keeps dry runs isolated
+    env:
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOPATH: "${workdir}/gopath"
+      GOENV: "${workdir}/go.env"
+      GOBIN: ""
     steps:
       - fixture:
           file: import.json
           content: |
             {"schema_version":1,"packages":[{"name":"uptodate","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"}]}
+      - run:
+          command: go env -w "GOBIN=${workdir}/saved-bin"
       - run:
           command: gup import --dry-run --file "${workdir}/import.json"
       - assert:
@@ -97,8 +215,28 @@ scenarios:
       # Dry-run must not write into the real $GOBIN.
       - assert:
           file:
-            path: gobin/uptodate
+            path: saved-bin/uptodate
             exists: false
+      - run:
+          command: gup import --file "${workdir}/import.json"
+      - assert:
+          exit_code: 0
+          file:
+            path: saved-bin/uptodate
+            exists: true
+      - assert:
+          file:
+            path: gopath/bin/uptodate
+            exists: false
+      - run:
+          command: gup import --file "${workdir}/import.json"
+          env:
+            GOBIN: "${workdir}/gobin"
+      - assert:
+          exit_code: 0
+          file:
+            path: gobin/uptodate
+            exists: true
 
   # Issue #488, the import side of update.atago.yaml's scenario: with $GOBIN and
   # GOMODCACHE unset, the dry run's temporary GOPATH receives a read-only module

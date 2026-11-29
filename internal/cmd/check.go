@@ -107,7 +107,7 @@ func check(deps dependencies, p *print.Printer, cmd *cobra.Command, args []strin
 	// When the installed Go version can't be detected, behave as
 	// --ignore-go-update so check does not report every binary as outdated
 	// (see issue #296).
-	ignoreGoUpdate := opts.ignoreGoUpdate || !sel.GoVersionAvailable
+	ignoreGoUpdate := opts.ignoreGoUpdate || sel.Toolchain.Version == ""
 	pkgselect.WarnMissing(sel.Missing, sel.Installed, func(msg string) { p.Warn(msg) })
 
 	if len(pkgs) == 0 {

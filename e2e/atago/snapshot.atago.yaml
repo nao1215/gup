@@ -20,6 +20,11 @@ scenarios:
     steps:
       - run:
           command: go install gup.test/outdated@v1.0.0
+      # Use a hand-edited setting so the golden is independent of the host CPU.
+      - fixture:
+          file: home/.config/gup/gup.json
+          content: |
+            {"schema_version":3,"packages":[{"name":"outdated","import_path":"gup.test/outdated","version":"v1.0.0","channel":"latest","build_settings":{"-tags":"netgo"}}]}
       - run:
           command: gup pin outdated v1.0.0
       # The exported JSON (schema_version, import path, pinned version/channel)

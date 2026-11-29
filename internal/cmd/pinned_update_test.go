@@ -27,7 +27,7 @@ func TestUpdatePinned_missingVersionField(t *testing.T) {
 		PinnedVersion: testVersionOne,
 		Version:       nil, // no version info yet
 	}
-	res := updatePinned(deps, context.Background(), p, false)
+	res := updatePinned(deps, context.Background(), p, updateOpts{})
 	if res.err != nil {
 		t.Fatalf("updatePinned() err = %v, want nil", res.err)
 	}
@@ -46,7 +46,7 @@ func TestUpdatePinned_emptyPinTarget(t *testing.T) {
 		UpdateChannel: goutil.UpdateChannelPinned,
 		PinnedVersion: "   ",
 	}
-	res := updatePinned(testDeps(), context.Background(), p, false)
+	res := updatePinned(testDeps(), context.Background(), p, updateOpts{})
 	if res.err == nil {
 		t.Fatal("updatePinned() err = nil, want error for empty pin target")
 	}
@@ -63,7 +63,7 @@ func TestUpdatePinned_noImportPath(t *testing.T) {
 		PinnedVersion: testVersionOne,
 		Version:       &goutil.Version{Current: testVersionZeroNine}, // pin not satisfied
 	}
-	res := updatePinned(testDeps(), context.Background(), p, false)
+	res := updatePinned(testDeps(), context.Background(), p, updateOpts{})
 	if res.err == nil {
 		t.Fatal("updatePinned() err = nil, want error for missing import path")
 	}
@@ -84,19 +84,18 @@ func TestUpdatePinned_installFailure(t *testing.T) {
 		PinnedVersion: testVersionOne,
 		Version:       &goutil.Version{Current: testVersionZeroNine},
 	}
-	res := updatePinned(deps, context.Background(), p, false)
+	res := updatePinned(deps, context.Background(), p, updateOpts{})
 	if res.err == nil {
 		t.Fatal("updatePinned() err = nil, want install error")
 	}
 }
 
-// TestInstallWithSelectedVersion_pinnedRejected covers the guard that never
-// installs a pinned package through the channel installer.
-func TestInstallWithSelectedVersion_pinnedRejected(t *testing.T) {
+func TestInstallWithSelectedVersion_missingPin(t *testing.T) {
 	t.Parallel()
-	err := installWithSelectedVersion(testDeps(), context.Background(), testImportExampleTool, goutil.UpdateChannelPinned)
+	p := goutil.Package{ImportPath: testImportExampleTool, UpdateChannel: goutil.UpdateChannelPinned}
+	err := installWithSelectedVersion(testDeps(), context.Background(), p, "")
 	if err == nil {
-		t.Fatal("installWithSelectedVersion() err = nil, want error for pinned channel")
+		t.Fatal("installWithSelectedVersion() err = nil, want error for missing pin")
 	}
 }
 
@@ -109,13 +108,15 @@ func TestInstallWithSelectedVersion_masterAndMain(t *testing.T) {
 	deps.installByVersion = func(_ context.Context, _, version string) error { called = "byVersion:" + version; return nil }
 	deps.installMainOrMaster = func(context.Context, string) error { called = "mainOrMaster"; return nil }
 
-	if err := installWithSelectedVersion(deps, context.Background(), testImportExampleTool, goutil.UpdateChannelMaster); err != nil {
+	p := goutil.Package{ImportPath: testImportExampleTool, UpdateChannel: goutil.UpdateChannelMaster}
+	if err := installWithSelectedVersion(deps, context.Background(), p, ""); err != nil {
 		t.Fatalf("master: err = %v", err)
 	}
 	if called != "byVersion:master" {
 		t.Fatalf("master routed to %q", called)
 	}
-	if err := installWithSelectedVersion(deps, context.Background(), testImportExampleTool, goutil.UpdateChannelMain); err != nil {
+	p.UpdateChannel = goutil.UpdateChannelMain
+	if err := installWithSelectedVersion(deps, context.Background(), p, ""); err != nil {
 		t.Fatalf("main: err = %v", err)
 	}
 	if called != "mainOrMaster" {
@@ -180,7 +181,7 @@ func TestUpdatePinned_reinstallsAtPinWhenDifferent(t *testing.T) {
 	}
 
 	p := pinnedTestPkg("v1.1.0", testVersionOne)
-	res := updatePinned(deps, t.Context(), p, false)
+	res := updatePinned(deps, t.Context(), p, updateOpts{})
 	if !called {
 		t.Fatal("expected go install <path>@<pinned> to be called")
 	}
@@ -201,7 +202,7 @@ func TestUpdatePinned_skipsWhenAlreadyAtPin(t *testing.T) {
 	}
 
 	p := pinnedTestPkg(testVersionOne, testVersionOne)
-	res := updatePinned(deps, t.Context(), p, false)
+	res := updatePinned(deps, t.Context(), p, updateOpts{})
 	if res.updated {
 		t.Error("updated = true, want false when already at the pin")
 	}
@@ -222,7 +223,7 @@ func TestUpdatePinned_emptyPinIsError(t *testing.T) {
 	}
 
 	p := pinnedTestPkg(testVersionOne, "")
-	res := updatePinned(deps, t.Context(), p, false)
+	res := updatePinned(deps, t.Context(), p, updateOpts{})
 	if res.err == nil {
 		t.Fatal("expected an error for a pin with no recorded version, never a silent @latest")
 	}
@@ -276,7 +277,7 @@ func TestUpdatePinned_reinstallsWhenGoOutdated(t *testing.T) {
 	}
 
 	// Version already matches the pin, only the Go toolchain is newer.
-	res := updatePinned(deps, t.Context(), pinnedStaleGo(), false)
+	res := updatePinned(deps, t.Context(), pinnedStaleGo(), updateOpts{})
 	if !called {
 		t.Fatal("expected a reinstall at the pinned version when the Go toolchain is newer")
 	}
@@ -296,7 +297,7 @@ func TestUpdatePinned_ignoreGoUpdateKeepsPin(t *testing.T) {
 		return nil
 	}
 
-	res := updatePinned(deps, t.Context(), pinnedStaleGo(), true)
+	res := updatePinned(deps, t.Context(), pinnedStaleGo(), updateOpts{ignoreGoUpdate: true})
 	if res.updated || res.status != statusPinned {
 		t.Errorf("result updated=%v status=%q, want kept/pinned", res.updated, res.status)
 	}

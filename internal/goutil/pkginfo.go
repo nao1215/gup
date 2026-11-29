@@ -6,9 +6,7 @@ import (
 	"debug/buildinfo"
 	"errors"
 	"fmt"
-	"go/build"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -20,36 +18,16 @@ import (
 
 var goVersionRegex = regexp.MustCompile(`(^|\s)(go[1-9]\S+)`)
 
-// goPath return GOPATH environment variable.
-func goPath() string {
-	gopath := os.Getenv(keyGoPath)
-	if gopath != "" {
-		return gopath
-	}
-	out, err := exec.CommandContext(context.Background(), goExe, "env", keyGoPath).Output()
-	if err == nil {
-		return strings.TrimSpace(string(out))
-	}
-	return build.Default.GOPATH
-}
-
-// goBin return GOBIN environment variable.
-func goBin() string {
-	return os.Getenv(keyGoBin)
-}
-
-// GoBin return $GOPATH/bin directory path.
+// GoBin returns Go's install directory, falling back to the first GOPATH entry.
 func GoBin() (string, error) {
-	goBin := goBin()
-	if goBin != "" {
-		return goBin, nil
+	if dir := configuredGoBin(); dir != "" {
+		return dir, nil
 	}
-
-	goPath := goPath()
-	if goPath == "" {
+	dirs := filepath.SplitList(goPath())
+	if len(dirs) == 0 || dirs[0] == "" {
 		return "", errors.New("$GOPATH is not set")
 	}
-	return filepath.Join(goPath, "bin"), nil
+	return filepath.Join(dirs[0], "bin"), nil
 }
 
 // BinaryPathList return list of binary paths.
@@ -121,19 +99,16 @@ func shouldManageBinary(importPath, mainModulePath string) bool {
 // installed Go toolchain version. Use it for commands that compare Go versions
 // (check, update). Binary info is read in parallel using a worker pool.
 //
-// The second return value reports whether the installed Go version was
-// detected. When it is false, callers must disable Go-version comparison
-// (behave as --ignore-go-update); otherwise a transient "go version" failure
-// stamps "unknown" on every package and forces a needless reinstall of all
-// binaries (see issue #296).
-func GetPackageInformation(p *print.Printer, binList []string) ([]Package, bool) {
-	goVer, err := GetInstalledGoVersion()
+// The returned toolchain is empty if "go version" failed, so callers can
+// skip Go-version comparisons and still update module versions (#296).
+func GetPackageInformation(p *print.Printer, binList []string) ([]Package, LocalToolchain) {
+	toolchain, err := installedGoVersion()
 	if err != nil {
 		p.Warn(fmt.Sprintf("failed to detect installed Go version (%v); "+
 			"skipping Go-version comparison this run. Module versions are still checked.", err))
-		return collectPackageInformation(p, binList, unknown), false
+		return collectPackageInformation(p, binList, unknown), LocalToolchain{}
 	}
-	return collectPackageInformation(p, binList, goVer), true
+	return collectPackageInformation(p, binList, toolchain.Version), toolchain
 }
 
 // GetPackageInformationWithoutGoVersion is like GetPackageInformation but skips
@@ -181,6 +156,7 @@ func collectPackageInformation(p *print.Printer, binList []string, goVer string)
 				Version:    NewVersion(),
 				GoVersion:  NewVersion(),
 			}
+			pkg.BuildSettings, pkg.SkippedBuildSettings = recordedBuildSettings(v, info.Settings)
 			pkg.Version.Current = info.Main.Version
 			pkg.GoVersion.Current, _, _ = strings.Cut(info.GoVersion, " ")
 			pkg.GoVersion.Latest = goVer
@@ -229,8 +205,15 @@ func readBinaryBuildInfo(cmdName string) (*buildinfo.BuildInfo, error) {
 	return buildinfo.ReadFile(filepath.Join(goBin, cmdName))
 }
 
-// GetInstalledGoVersion return installed go version.
-func GetInstalledGoVersion() (string, error) {
+// LocalToolchain describes the go command on PATH.
+type LocalToolchain struct {
+	Version string
+	Host    string
+}
+
+// installedGoVersion returns the version and host target of the go command on PATH.
+// Under emulation its architecture can differ from gup's.
+func installedGoVersion() (LocalToolchain, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := goCommandContext(context.Background(), "version")
 	cmd.Stdout = &stdout
@@ -238,12 +221,13 @@ func GetInstalledGoVersion() (string, error) {
 
 	err := cmd.Run()
 	if err != nil {
-		return "", fmt.Errorf("can't check go version:\n%s", stderr.String())
+		return LocalToolchain{}, fmt.Errorf("can't check go version:\n%s", stderr.String())
 	}
 
 	if m := goVersionRegex.FindStringSubmatch(stdout.String()); m != nil {
-		return m[2], nil
+		fields := strings.Fields(stdout.String())
+		return LocalToolchain{Version: m[2], Host: fields[len(fields)-1]}, nil
 	}
 
-	return "", fmt.Errorf("can't find go version string in %q", strings.TrimSpace(stdout.String()))
+	return LocalToolchain{}, fmt.Errorf("can't find go version string in %q", strings.TrimSpace(stdout.String()))
 }

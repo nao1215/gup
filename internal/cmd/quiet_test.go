@@ -52,7 +52,7 @@ func Test_updateWithChannels_quiet(t *testing.T) {
 
 	var got int
 	out := captureCheckOutput(t, func(p *print.Printer) int {
-		got, _, _ = updateWithChannels(deps, p, pkgs, false, false, 1, true, channelMap, nil, 0, false, true)
+		got, _, _ = updateWithChannels(deps, p, pkgs, updateOpts{cpus: 1, ignoreGoUpdate: true, quiet: true}, channelMap, nil)
 		return got
 	})
 	if got != 0 {
@@ -91,7 +91,7 @@ func Test_updateWithChannels_quiet_failed(t *testing.T) {
 
 	var got int
 	out := captureCheckOutput(t, func(p *print.Printer) int {
-		got, _, _ = updateWithChannels(deps, p, pkgs, false, false, 1, true, channelMap, nil, 0, false, true)
+		got, _, _ = updateWithChannels(deps, p, pkgs, updateOpts{cpus: 1, ignoreGoUpdate: true, quiet: true}, channelMap, nil)
 		return got
 	})
 	if got != 1 {
@@ -154,7 +154,7 @@ func Test_updateWithChannels_jsonQuiet(t *testing.T) {
 	}
 
 	recs := readJSON(t, func(p *print.Printer) int {
-		got, _, _ := updateWithChannels(deps, p, pkgs, false, false, 1, true, channelMap, nil, 0, true, true)
+		got, _, _ := updateWithChannels(deps, p, pkgs, updateOpts{cpus: 1, ignoreGoUpdate: true, jsonOut: true, quiet: true}, channelMap, nil)
 		return got
 	})
 	if len(recs) != 2 {

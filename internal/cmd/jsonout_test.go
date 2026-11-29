@@ -268,7 +268,7 @@ func Test_updateWithChannels_jsonOutput(t *testing.T) {
 	var recs []jsonPackage
 	var result int
 	out := captureCheckOutput(t, func(p *print.Printer) int {
-		result, _, _ = updateWithChannels(deps, p, pkgs, false, false, 1, true, channelMap, nil, 0, true, false)
+		result, _, _ = updateWithChannels(deps, p, pkgs, updateOpts{cpus: 1, ignoreGoUpdate: true, jsonOut: true}, channelMap, nil)
 		return result
 	})
 

@@ -26,6 +26,9 @@ func ExampleBinaryPathList() {
 	}
 
 	want := []string{
+		"buildenv.go",
+		"buildsettings.go",
+		"buildsettings_test.go",
 		"channel.go",
 		"channel_test.go",
 		"differential_test.go",

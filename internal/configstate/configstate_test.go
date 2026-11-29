@@ -391,6 +391,30 @@ func TestPackageChannel(t *testing.T) {
 	}
 }
 
+func TestClearSavedBuildSettings(t *testing.T) {
+	t.Parallel()
+	settings := goutil.BuildSettings{"-tags": "netgo"}
+	saved := []goutil.Package{
+		{Name: testToolA, ImportPath: "old.example/a", BuildSettings: settings},
+		{Name: testToolB, ImportPath: "example.com/b", BuildSettings: settings},
+		{Name: testToolC, BuildSettings: settings},
+	}
+	rebuilt := []goutil.Package{
+		{Name: "renamed", ImportPath: "new.example/a"},
+		{Name: "custom-name", ImportPath: "example.com/b"},
+	}
+	renamed := map[string]string{testToolA + ".exe": "renamed"}
+	if !ClearSavedBuildSettings(saved, rebuilt, renamed) {
+		t.Fatal("reset must persist the cleared settings")
+	}
+	if saved[0].BuildSettings != nil || saved[1].BuildSettings != nil || saved[2].BuildSettings["-tags"] != "netgo" {
+		t.Fatalf("unexpected settings after reset: %+v", saved)
+	}
+	if ClearSavedBuildSettings(saved, rebuilt, renamed) {
+		t.Fatal("repeating the reset should leave the manifest alone")
+	}
+}
+
 func TestMergePackages(t *testing.T) {
 	t.Parallel()
 

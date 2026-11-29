@@ -162,6 +162,8 @@ func FuzzParseConf(f *testing.F) {
 		`{"schema_version":2,"packages":[{"name":"a","import_path":"example.com/a","version":"v0.0.0-20240102150405-abcdef123456","channel":"pinned"}]}`,
 		`{"schema_version":2,"packages":[{"name":"a","import_path":"example.com/a","version":"latest","channel":"pinned"}]}`,
 		`{"schema_version":1,"packages":[{"name":"a","import_path":"example.com/a","version":"v1","channel":"nightly"}]}`,
+		`{"schema_version":3,"packages":[{"name":"a","import_path":"example.com/a","version":"v1.2.3","channel":"pinned","build_settings":{"-tags":"netgo","GOAMD64":"v4"}}]}`,
+		`{"schema_version":3,"packages":[{"name":"a","import_path":"example.com/a","version":"latest","build_settings":{}}]}`,
 		`{"schema_version":99,"packages":[]}`,
 		`{"schema_version":1,"packages":[`,
 	} {
@@ -195,7 +197,7 @@ func FuzzParseConf(f *testing.F) {
 			got := again[i]
 			if got.Name != want.Name || got.ImportPath != want.ImportPath ||
 				got.UpdateChannel != want.UpdateChannel || got.PinnedVersion != want.PinnedVersion ||
-				got.Version.Current != want.Version.Current {
+				got.Version.Current != want.Version.Current || !reflect.DeepEqual(got.BuildSettings, want.BuildSettings) {
 				t.Fatalf("round trip changed entry %d: %+v -> %+v\ninput: %q", i, want, got, raw)
 			}
 		}

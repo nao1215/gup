@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 )
@@ -89,10 +88,20 @@ func InstallWithContext(ctx context.Context, importPath, version string) error {
 	}
 
 	var stderr bytes.Buffer
-	cmd := goCommandContext(ctx, "install", fmt.Sprintf("%s@%s", importPath, version))
+	args, env, err := installBuildSettings(ctx)
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return installContextError(importPath, version, ctxErr)
+		}
+		return fmt.Errorf("can't install %s: %w", importPath, err)
+	}
+	cmd := goCommandContext(ctx, append(args, fmt.Sprintf("%s@%s", importPath, version))...)
 	cmd.Stderr = &stderr
 	if toolchain != "" {
-		cmd.Env = append(os.Environ(), envGoToolchain+"="+toolchain)
+		env = append(env, envGoToolchain+"="+toolchain)
+	}
+	if len(env) != 0 {
+		cmd.Env = append(cmd.Environ(), env...)
 	}
 
 	if err := cmd.Run(); err != nil {

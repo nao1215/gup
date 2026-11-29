@@ -155,10 +155,7 @@ func withEchoToolchainHelper(t *testing.T) {
 	t.Cleanup(func() { goCommandContext = old })
 	goCommandContext = func(ctx context.Context, args ...string) *exec.Cmd {
 		cmd := helperCommand(ctx, args...)
-		// The helper markers go into the process environment so they survive
-		// InstallWithContext replacing cmd.Env with os.Environ() plus GOTOOLCHAIN.
-		t.Setenv(envHelperProcess, "1")
-		t.Setenv(envHelperEchoToolchain, "1")
+		cmd.Env = append(cmd.Environ(), envHelperProcess+"=1", envHelperEchoToolchain+"=1")
 		return cmd
 	}
 }

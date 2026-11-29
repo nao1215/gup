@@ -1,10 +1,14 @@
 package goutil
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"go/build"
 	"io/fs"
 	"os"
+	"strings"
 )
 
 const (
@@ -22,14 +26,57 @@ type GoPaths struct {
 	GOPATH string
 	// TmpPath is tmporary path for dry run
 	TmpPath string
+	// The process environment can differ from a value saved with go env -w.
+	previousValue   string
+	previouslyUnset bool
 }
 
-// NewGoPaths return GoPaths instance.
+// NewGoPaths reads the configured GOBIN and Go's workspace path, including go env -w settings.
 func NewGoPaths() *GoPaths {
-	return &GoPaths{
-		GOBIN:  goBin(),
-		GOPATH: goPath(),
+	return &GoPaths{GOBIN: configuredGoBin(), GOPATH: goPath()}
+}
+
+func configuredGoBin() string {
+	if dir := os.Getenv(keyGoBin); dir != "" {
+		return dir
 	}
+	// Go 1.27 also reports GOPATH/bin for an unset GOBIN. Keep those
+	// cases distinct so a GOPATH-only dry run still isolates the module cache.
+	out, err := goCommandContext(context.Background(), "env", "-changed", "-json", keyGoBin).Output()
+	var settings struct{ GOBIN string }
+	if err == nil && json.Unmarshal(out, &settings) == nil {
+		return settings.GOBIN
+	}
+	// Older Go versions lack -changed and report an empty GOBIN by default.
+	return goEnvPath(keyGoBin, "")
+}
+
+func goPath() string {
+	if path := os.Getenv(keyGoPath); path != "" {
+		return path
+	}
+	return goEnvPath(keyGoPath, build.Default.GOPATH)
+}
+
+func goEnvPath(key, fallback string) string {
+	out, err := goCommandContext(context.Background(), "env", key).Output()
+	if err != nil {
+		return fallback
+	}
+	return strings.TrimRight(string(out), "\r\n")
+}
+
+func (gp *GoPaths) redirectEnv(key string) error {
+	value, ok := os.LookupEnv(key)
+	gp.previousValue, gp.previouslyUnset = value, !ok
+	return os.Setenv(key, gp.TmpPath)
+}
+
+func (gp *GoPaths) restoreEnv(key string) error {
+	if gp.previouslyUnset {
+		return os.Unsetenv(key)
+	}
+	return os.Setenv(key, gp.previousValue)
 }
 
 // StartDryRunMode change the GOBIN or GOPATH settings to install the binaries in the temporary directory.
@@ -42,7 +89,7 @@ func (gp *GoPaths) StartDryRunMode() error {
 
 	switch {
 	case gp.GOBIN != "":
-		if err := os.Setenv(keyGoBin, tmpDir); err != nil {
+		if err := gp.redirectEnv(keyGoBin); err != nil {
 			// Avoid leaking the temp dir when the env mutation fails.
 			err = errors.Join(err, gp.removeTmpDir())
 			// Wrap error to avoid OS dependent error message during testing.
@@ -52,7 +99,7 @@ func (gp *GoPaths) StartDryRunMode() error {
 			)
 		}
 	case gp.GOPATH != "":
-		if err := os.Setenv(keyGoPath, tmpDir); err != nil {
+		if err := gp.redirectEnv(keyGoPath); err != nil {
 			err = errors.Join(err, gp.removeTmpDir())
 			return fmt.Errorf(
 				"failed to set GOPATH to env variable. key: %v, value: %v: %w",
@@ -73,7 +120,7 @@ func (gp *GoPaths) EndDryRunMode() error {
 	var restoreErr error
 	switch {
 	case gp.GOBIN != "":
-		if err := os.Setenv(keyGoBin, gp.GOBIN); err != nil {
+		if err := gp.restoreEnv(keyGoBin); err != nil {
 			// Wrap error to avoid OS dependent error message during testing.
 			restoreErr = fmt.Errorf(
 				"failed to set GOBIN to env variable. key: %v, value: %v: %w",
@@ -81,7 +128,7 @@ func (gp *GoPaths) EndDryRunMode() error {
 			)
 		}
 	case gp.GOPATH != "":
-		if err := os.Setenv(keyGoPath, gp.GOPATH); err != nil {
+		if err := gp.restoreEnv(keyGoPath); err != nil {
 			restoreErr = fmt.Errorf(
 				"failed to set GOPATH to env variable. key: %v, value: %v: %w",
 				keyGoPath, gp.GOPATH, err,

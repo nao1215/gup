@@ -31,6 +31,7 @@ apply it with 'gup import'.`,
 		},
 	}
 	cmd.Flags().BoolP("output", "o", false, "print command path information at STDOUT")
+	cmd.Flags().Bool("preserve-build-settings", false, "include portable per-tool build flags in the export")
 	cmd.Flags().StringP("file", "f", "", "specify gup.json file path to export")
 	mustMarkFileFlagAsJSON(cmd)
 
@@ -42,6 +43,11 @@ func export(p *print.Printer, cmd *cobra.Command, _ []string) int {
 	// invokes the Go toolchain, so it must not fail when 'go' is absent (mirrors
 	// 'gup unpin').
 	output, err := getFlagBool(cmd, "output")
+	if err != nil {
+		p.Err(err)
+		return 1
+	}
+	preserve, err := getFlagBool(cmd, "preserve-build-settings")
 	if err != nil {
 		p.Err(err)
 		return 1
@@ -67,6 +73,14 @@ func export(p *print.Printer, cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 	pkgs = validPkgInfo(p, pkgs)
+	for i := range pkgs {
+		if preserve {
+			warnSkippedBuildSettings(p, pkgs[i])
+		}
+		if !preserve || len(pkgs[i].BuildSettings) == 0 {
+			pkgs[i].BuildSettings = nil
+		}
+	}
 	// Saved channels are read from the same file export writes to, so exporting
 	// back to an alternate config passed with --file round-trips safely instead
 	// of resetting that file's channels to @latest from the canonical config
@@ -83,6 +97,9 @@ func export(p *print.Printer, cmd *cobra.Command, _ []string) int {
 		return 1
 	}
 	pkgs = configstate.ApplySavedChannels(pkgs, confPkgs)
+	for i := range pkgs {
+		pkgs[i].BuildSettings = pkgs[i].BuildSettings.Portable()
+	}
 
 	// An empty-but-valid environment is a normal first-run condition, not an
 	// error (#350): export still succeeds and writes an empty configuration.
@@ -116,7 +133,7 @@ func validPkgInfo(p *print.Printer, pkgs []goutil.Package) []goutil.Package {
 			p.Warn("can't get '" + v.Name + "' package path information. old go version binary")
 			continue
 		}
-		result = append(result, goutil.Package{Name: v.Name, ImportPath: v.ImportPath, Version: v.Version})
+		result = append(result, v)
 	}
 	return result
 }

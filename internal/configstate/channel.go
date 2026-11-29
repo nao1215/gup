@@ -13,6 +13,7 @@ import (
 type savedEntry struct {
 	channel       goutil.UpdateChannel
 	pinnedVersion string
+	buildSettings goutil.BuildSettings
 }
 
 // channelIndex maps saved packages to their saved state under the shared
@@ -43,6 +44,7 @@ func indexSavedChannels(confPkgs []goutil.Package) channelIndex {
 		entry := savedEntry{
 			channel:       goutil.NormalizeUpdateChannel(string(p.UpdateChannel)),
 			pinnedVersion: savedPinnedVersion(p),
+			buildSettings: p.BuildSettings,
 		}
 		for _, k := range identityKeys(p) {
 			idx[k] = entry
@@ -67,7 +69,7 @@ func (idx channelIndex) entryFor(p goutil.Package) (savedEntry, bool) {
 // identity (import_path first, then cross-OS normalized name), so a channel is
 // not silently reset to @latest across binary renames, hand-edited configs, or
 // cross-OS name differences (#341). Packages with no saved entry default to
-// @latest.
+// @latest. A saved build_settings object keeps hand edits on re-export.
 func ApplySavedChannels(pkgs, confPkgs []goutil.Package) []goutil.Package {
 	saved := indexSavedChannels(confPkgs)
 	result := make([]goutil.Package, 0, len(pkgs))
@@ -77,6 +79,9 @@ func ApplySavedChannels(pkgs, confPkgs []goutil.Package) []goutil.Package {
 		if entry, ok := saved.entryFor(p); ok {
 			p.UpdateChannel = entry.channel
 			p.PinnedVersion = entry.pinnedVersion
+			if entry.buildSettings != nil {
+				p.BuildSettings = entry.buildSettings
+			}
 		}
 		result = append(result, p)
 	}

@@ -41,6 +41,7 @@ does the `NO_COLOR` environment variable.
 | `-j`, `--jobs` | `update`, `check`, `import`, `migrate` | Parallel workers (default: CPU count) |
 | `--timeout` | `update`, `check`, `import`, `migrate` | Per-package limit, e.g. `90s`, `5m`; `0` means none |
 | `--ignore-go-update` | `update`, `check` | Compare versions only, ignore Go-toolchain rebuilds |
+| `--reset-build-settings` | `update` | Rebuild selected binaries with the current Go settings, even at the same version, and clear their saved build settings on success |
 | `-m`, `--main` | `update` | Update these by `@main` (falls back to `@master` only when no `main` branch exists) |
 | `--master` | `update` | Update these by `@master` |
 | `--latest` | `update` | Update these by `@latest` |
@@ -79,11 +80,33 @@ gup fails and asks you to choose rather than picking one.
 }
 ```
 
-`schema_version` is `1` while nothing is pinned and `2` once anything is, so
-without pins gup keeps writing files that older releases can read. gup reads
-both. A malformed file, an unknown `channel`, an unsupported `schema_version`,
-or a `pinned` entry with no concrete version is an error; gup never downgrades
-a saved channel to `latest`.
+Files with a nonempty `build_settings` object use schema version 3. Otherwise gup writes
+version 2 for a toolset with pins and version 1 for a toolset without pins.
+gup reads all three versions. It rejects unknown channels and schema versions.
+
+Use `gup export --preserve-build-settings` to capture `-tags`,
+`-gcflags` (only `-N` and `-l`) and `-ldflags` (only `-s` and `-w`). For
+example, a tool can have `{"-tags":"netgo,osusergo"}`.
+When writing back to an existing file, export keeps hand-edited portable flags.
+Set a tool's `build_settings` to `{}` to keep it out of future captures. The
+empty object can travel in v1 or v2 files. Older releases ignore it on import
+and drop it if they rewrite the file.
+Use a fresh file with plain `gup export --file tools.json` for an older gup release.
+
+Import uses the file's portable flags. The destination supplies its own CPU
+level, cgo and build mode. Update reads the installed binary and can also keep
+those local settings. An update never enables cgo solely because the old binary
+used it. Go records some defaults even for a plain install.
+
+For both commands, an option in the caller's effective `GOFLAGS` overrides
+the same recorded option. For example, `-tags=` clears the recorded tag list.
+For `-race`, `-msan` or `-asan`, Go also chooses the cgo setting and build mode
+from the caller's environment.
+An environment variable such as `CGO_ENABLED` or `GOAMD64` overrides the recorded
+value, including when it was saved with `go env -w`. Path trimming follows
+the caller's `GOFLAGS` even if an older file contains a `-trimpath` entry.
+When Go omits linker flags from a path-trimmed binary, gup can recover stripping
+from ELF binaries and warns about the missing flags.
 
 A `pinned` entry's `version` must name one fixed Go module version: a full
 version (`v1.62.0`), a prerelease (`v2.0.0-rc.1`), a `+incompatible` version of

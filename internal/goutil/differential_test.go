@@ -1,14 +1,15 @@
 package goutil
 
 import (
-	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	goversion "go/version"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -17,74 +18,37 @@ import (
 	"pgregory.net/rapid"
 )
 
-// goVersionM is what `go version -m` reports for one file: the toolchain that
-// built it, the main package's import path and the main module with its
-// version. ok is false when the go command could not read Go build information
-// from the file.
-type goVersionM struct {
-	ok         bool
-	goVersion  string
-	importPath string
-	modulePath string
-	version    string
-}
-
-// readGoVersionM runs `go version -m` on bin and parses the header line and the
-// path and mod lines of its output. It is the reference implementation the
-// differential tests compare gup's own debug/buildinfo reading against.
-func readGoVersionM(t *testing.T, goCmd, bin string) goVersionM {
+// readGoVersionM reads the reference build info from the go command.
+func readGoVersionM(t *testing.T, goCmd, bin string) *debug.BuildInfo {
 	t.Helper()
-	out, err := exec.CommandContext(context.Background(), goCmd, "version", "-m", bin).Output() //nolint:gosec // test-controlled paths
-	if err != nil {
-		// The go command exits non-zero for a file without Go build info.
-		return goVersionM{}
+	out, err := exec.CommandContext(context.Background(), goCmd, "version", "-m", "-json", bin).Output() //nolint:gosec // test-controlled paths
+	if err != nil || len(out) == 0 {
+		return nil
 	}
-	var got goVersionM
-	scanner := bufio.NewScanner(strings.NewReader(string(out)))
-	for scanner.Scan() {
-		line := scanner.Text()
-		if !strings.HasPrefix(line, "\t") {
-			_, header, found := strings.Cut(line, ": ")
-			if !found {
-				t.Fatalf("unexpected `go version -m` header for %s: %q", bin, line)
-			}
-			got.ok = true
-			got.goVersion, _, _ = strings.Cut(header, " ")
-			continue
-		}
-		fields := strings.Split(strings.TrimPrefix(line, "\t"), "\t")
-		switch fields[0] {
-		case "path":
-			got.importPath = fields[1]
-		case "mod":
-			got.modulePath = fields[1]
-			if len(fields) > 2 {
-				got.version = fields[2]
-			}
-		}
+	var info debug.BuildInfo
+	if err := json.Unmarshal(out, &info); err != nil {
+		t.Fatalf("go version -m -json %s: %v", bin, err)
 	}
-	if err := scanner.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return got
+	return &info
 }
 
 // wantPackage is the Package gup must report for a binary, derived from the
 // `go version -m` output alone: a binary is managed when it records a main
 // module and is not a standard library command (cmd/...).
-func wantPackage(bin string, ref goVersionM) (Package, bool) {
-	if !ref.ok || ref.modulePath == "" || ref.importPath == "cmd" || strings.HasPrefix(ref.importPath, "cmd/") {
+func wantPackage(bin string, ref *debug.BuildInfo) (Package, bool) {
+	if ref == nil || ref.Main.Path == "" || ref.Path == "cmd" || strings.HasPrefix(ref.Path, "cmd/") {
 		return Package{}, false
 	}
 	pkg := Package{
 		Name:       filepath.Base(bin),
-		ImportPath: ref.importPath,
-		ModulePath: ref.modulePath,
+		ImportPath: ref.Path,
+		ModulePath: ref.Main.Path,
 		Version:    NewVersion(),
 		GoVersion:  NewVersion(),
 	}
-	pkg.Version.Current = ref.version
-	pkg.GoVersion.Current = ref.goVersion
+	pkg.Version.Current = ref.Main.Version
+	pkg.GoVersion.Current, _, _ = strings.Cut(ref.GoVersion, " ")
+	pkg.BuildSettings, pkg.SkippedBuildSettings = recordedBuildSettings(bin, ref.Settings)
 	pkg.GoVersion.Latest = "go-latest"
 	return pkg, true
 }
@@ -128,14 +92,18 @@ func differentialBinaries(t *testing.T, goCmd string) []string {
 	writeFile(t, filepath.Join(mod, "go.mod"), "module example.com/difftool\n\ngo 1.22\n")
 	writeFile(t, filepath.Join(mod, "cmd", "difftool", "main.go"), "package main\n\nfunc main() {}\n")
 	out := t.TempDir()
-	// The GOOS values .goreleaser.yml builds: ELF, Mach-O and PE.
-	for _, goos := range strings.Fields("linux darwin windows") {
-		bin := filepath.Join(out, "difftool-"+goos)
-		build := exec.CommandContext(context.Background(), goCmd, "build", "-trimpath", "-o", bin, "./cmd/difftool") //nolint:gosec // fixed arguments
+	// Exercise both the platform default and an explicit exe on PIE-by-default targets.
+	const defaultMode = "default"
+	for _, target := range []struct{ goos, mode string }{
+		{testLinux, defaultMode}, {"darwin", defaultMode}, {"darwin", modeExe},
+		{osWindows, defaultMode}, {osWindows, modeExe},
+	} {
+		bin := filepath.Join(out, "difftool-"+target.goos+"-"+target.mode)
+		build := exec.CommandContext(context.Background(), goCmd, "build", "-buildvcs=false", "-buildmode="+target.mode, "-trimpath", "-o", bin, "./cmd/difftool") //nolint:gosec // fixed arguments
 		build.Dir = mod
-		build.Env = append(os.Environ(), "GOOS="+goos, "GOARCH=amd64", "CGO_ENABLED=0", "GOFLAGS=-mod=mod", "GOWORK=off")
+		build.Env = append(os.Environ(), "GOOS="+target.goos, "GOARCH=amd64", "CGO_ENABLED=0", "GOFLAGS=-mod=mod", "GOWORK=off")
 		if msg, err := build.CombinedOutput(); err != nil {
-			t.Fatalf("build %s: %v\n%s", goos, err, msg)
+			t.Fatalf("build %s: %v\n%s", bin, err, msg)
 		}
 		bins = append(bins, bin)
 	}
@@ -181,6 +149,16 @@ func TestCollectPackageInformation_agreesWithGoVersionM(t *testing.T) {
 			case wantManaged && len(got) != 1:
 				t.Fatalf("gup skips %s, but `go version -m` reports %+v", bin, ref)
 			case wantManaged:
+				switch filepath.Base(bin) {
+				case "difftool-darwin-exe", "difftool-windows-exe":
+					if mode := got[0].BuildSettings[buildmodeKey]; mode != modeExe {
+						t.Errorf("%s: build mode = %q, want exe", bin, mode)
+					}
+				case "difftool-darwin-default", "difftool-windows-default", "difftool-linux-default":
+					if mode := got[0].BuildSettings[buildmodeKey]; mode != "" {
+						t.Errorf("default-linked %s: replayed build mode %q", bin, mode)
+					}
+				}
 				if diff := cmp.Diff(want, got[0]); diff != "" {
 					t.Errorf("gup and `go version -m` disagree on %s (-go version -m +gup):\n%s", bin, diff)
 				}

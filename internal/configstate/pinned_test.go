@@ -166,6 +166,24 @@ func TestSetPin_addsAndReplaces(t *testing.T) {
 	}
 }
 
+func TestSetPin_preservesEffectiveBuildSettings(t *testing.T) {
+	t.Parallel()
+	const tags = "-tags"
+	target := goutil.Package{Name: testToolName, ImportPath: pinTestImport}
+	conf := []goutil.Package{
+		{Name: testToolName, ImportPath: pinTestImport, BuildSettings: goutil.BuildSettings{tags: "bindata"}},
+		{Name: pinTestOther, ImportPath: pinTestImport, BuildSettings: goutil.BuildSettings{tags: "osusergo"}},
+		{Name: testToolName, ImportPath: "example.com/old", BuildSettings: goutil.BuildSettings{tags: "old"}},
+	}
+	got, err := SetPin(conf, target, testVersion123)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].BuildSettings[tags] != "osusergo" {
+		t.Fatalf("pinned packages = %+v, want one entry with the last import-path match's tags", got)
+	}
+}
+
 func TestSetPin_rejectsBadVersion(t *testing.T) {
 	t.Parallel()
 	target := goutil.Package{Name: testToolName, ImportPath: pinTestImport}

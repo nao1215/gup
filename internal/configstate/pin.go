@@ -18,7 +18,9 @@ func SetPin(confPkgs []goutil.Package, target goutil.Package, version string) ([
 		return nil, err
 	}
 
+	saved, _ := indexSavedChannels(confPkgs).entryFor(target)
 	pinned := goutil.Package{
+		BuildSettings: saved.buildSettings,
 		Name:          strings.TrimSpace(target.Name),
 		ImportPath:    strings.TrimSpace(target.ImportPath),
 		Version:       &goutil.Version{Current: version},
@@ -27,24 +29,12 @@ func SetPin(confPkgs []goutil.Package, target goutil.Package, version string) ([
 	}
 
 	result := make([]goutil.Package, 0, len(confPkgs)+1)
-	replaced := false
 	for _, p := range confPkgs {
-		// Drop every entry that matches the pinned package's identity, not just the
-		// first: a hand-edited gup.json with duplicate entries for one package would
-		// otherwise leave a stale duplicate behind that overwrites the new pin on the
-		// next config read.
-		if sameIdentity(p, pinned) {
-			if !replaced {
-				result = append(result, SanitizePackage(pinned))
-				replaced = true
-			}
-			continue
+		if !sameIdentity(p, pinned) {
+			result = append(result, SanitizePackage(p))
 		}
-		result = append(result, SanitizePackage(p))
 	}
-	if !replaced {
-		result = append(result, SanitizePackage(pinned))
-	}
+	result = append(result, SanitizePackage(pinned))
 
 	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
 	return result, nil

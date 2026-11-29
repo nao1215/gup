@@ -214,7 +214,10 @@ func Test_export_fileRoundTripPreservesChannels(t *testing.T) {
 	}
 
 	alt := filepath.Join(t.TempDir(), "alt.json")
-	altConf := `{"schema_version":1,"packages":[{"name":"posixer","import_path":"` + testImportPathPosixer + `","version":"v0.1.0","channel":"main"}]}` + "\n"
+	altConf := `{"schema_version":3,"packages":[
+		{"name":"posixer","import_path":"` + testImportPathPosixer + `","version":"v0.1.0","channel":"main","build_settings":{"GOOS":"windows","GOARCH":"amd64","-tags":"edited"}},
+		{"name":"gal","import_path":"github.com/nao1215/gal/cmd/gal","version":"latest","channel":"latest","build_settings":{}}
+	]}`
 	if err := os.WriteFile(alt, []byte(altConf), 0o600); err != nil {
 		t.Fatalf("failed to seed alternate config: %v", err)
 	}
@@ -235,13 +238,23 @@ func Test_export_fileRoundTripPreservesChannels(t *testing.T) {
 		t.Fatalf("failed to read exported config: %v", err)
 	}
 	var found bool
+	var galSettings goutil.BuildSettings
 	for _, pkg := range exported {
+		if pkg.Name == testBinGal {
+			galSettings = pkg.BuildSettings
+		}
 		if pkg.ImportPath == testImportPathPosixer {
 			found = true
+			if diff := cmp.Diff(goutil.BuildSettings{"-tags": "edited"}, pkg.BuildSettings); diff != "" {
+				t.Errorf("exported settings (-want +got):\n%s", diff)
+			}
 			if pkg.UpdateChannel != goutil.UpdateChannelMain {
 				t.Fatalf("posixer channel = %q, want %q (preserved from the alternate file)", pkg.UpdateChannel, goutil.UpdateChannelMain)
 			}
 		}
+	}
+	if diff := cmp.Diff(goutil.BuildSettings{}, galSettings); diff != "" {
+		t.Errorf("explicit empty build_settings (-want +got):\n%s", diff)
 	}
 	if !found {
 		t.Fatalf("posixer not found in exported config: %+v", exported)

@@ -34,13 +34,24 @@ scenarios:
             path: gobin/outdated
             exists: true
 
-  - name: installs the newer version (build info reflects v1.1.0)
+  - name: preserves each binary's build settings during a parallel update
     env: *iso
     steps:
       - run:
-          command: go install gup.test/outdated@v1.0.0
+          command: go install -buildmode=pie -tags=netgo,osusergo -trimpath gup.test/outdated@v1.0.0
+          env:
+            CGO_ENABLED: "0"
       - run:
-          command: gup update outdated
+          command: go install -buildmode=exe -tags=custom "-gcflags= all='-l'" "-ldflags=all='-s'" gup.test/pinnable@v1.0.0
+      - run:
+          command: gup update --jobs 2
+          env:
+            GOFLAGS: "-buildmode=pie"
+            CGO_ENABLED: "1"
+      - assert:
+          exit_code: 0
+          stderr:
+            contains: "Go omits the original flags with -trimpath"
       - run:
           command: go version -m gobin/outdated
       - assert:
@@ -48,6 +59,240 @@ scenarios:
             contains:
               - gup.test/outdated
               - v1.1.0
+              - "-buildmode=pie"
+              - "-tags=netgo,osusergo"
+              - "CGO_ENABLED=1"
+            not_contains: "-trimpath"
+      - run:
+          command: go version -m gobin/pinnable
+      - assert:
+          stdout:
+            contains:
+              - v1.1.0
+              - "-buildmode=pie"
+              - "-tags=custom"
+              - "all='-l'"
+              - "-ldflags=all='-s'"
+
+  - name: updates follow go env -w and then shell overrides for the same flags
+    env:
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOBIN: "${workdir}/gobin"
+      GOPATH: "${workdir}/gopath"
+      GOENV: "${workdir}/go.env"
+      GOFLAGS: ""
+      CGO_ENABLED: ""
+    steps:
+      - run:
+          command: go install -tags=original -trimpath gup.test/outdated@v1.0.0
+          env:
+            CGO_ENABLED: "0"
+      - run:
+          command: go env -w "GOFLAGS=-tags=saved -trimpath" CGO_ENABLED=1
+      - run:
+          command: gup update outdated
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains:
+              - v1.1.0
+              - "-tags=saved"
+              - "-trimpath=true"
+              - "CGO_ENABLED=1"
+      - run:
+          command: gup pin outdated v1.0.0
+      - run:
+          command: gup update outdated
+          env:
+            GOFLAGS: "-tags=shell"
+            CGO_ENABLED: "0"
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains:
+              - v1.0.0
+              - "-tags=shell"
+              - "CGO_ENABLED=0"
+            not_contains: "-trimpath"
+
+  - name: updates a binary from another architecture in the selected directory
+    env: *iso
+    steps:
+      - run:
+          shell: true
+          command: |
+            set -eu
+            arch=amd64
+            if [ "$(go env GOHOSTARCH)" = amd64 ]; then arch=arm64; fi
+            GOBIN= CGO_ENABLED=0 GOARCH="$arch" go install -tags=netgo gup.test/outdated@v1.0.0
+            mkdir -p "$GOBIN"
+            mv "$GOPATH/bin/$(go env GOHOSTOS)_$arch/outdated" "$GOPATH/bin/outdated"
+            cp "$GOPATH/bin/outdated" "$GOBIN/outdated"
+      - fixture:
+          file: shim/go
+          content: |
+            #!/bin/sh
+            if [ "$#" -eq 1 ] && [ "$1" = version ]; then exit 1; fi
+            exec "$REAL_GO" "$@"
+      - run:
+          command: gup update outdated
+          env:
+            GOBIN: ""
+      - assert:
+          exit_code: 0
+          stderr:
+            contains: "(using "
+      - run:
+          shell: true
+          command: |
+            chmod +x shim/go &&
+              REAL_GO="$(command -v go)" PATH="$PWD/shim:$PATH" gup update outdated
+      - assert:
+          exit_code: 0
+          stderr:
+            contains: "skipping Go-version comparison"
+      - run:
+          shell: true
+          command: |
+            set -eu
+            for bin in "$GOBIN/outdated" "$GOPATH/bin/outdated"; do
+              info=$(go version -m "$bin")
+              echo "$info" | grep -F v1.1.0
+              echo "$info" | grep -F -- -tags=netgo
+              echo "$info" | grep -F "GOARCH=$(go env GOHOSTARCH)"
+            done
+      - assert:
+          exit_code: 0
+
+  - name: fails without changing a binary built for another OS
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=keep gup.test/outdated@v1.0.0
+          env:
+            GOBIN: ""
+            GOOS: windows
+            GOARCH: amd64
+            CGO_ENABLED: "0"
+      - run:
+          command: mv gopath/bin/windows_amd64/outdated.exe gopath/bin/outdated.exe
+      - run:
+          command: gup update outdated.exe
+          env:
+            GOBIN: ""
+      - assert:
+          exit_code: 1
+          stderr:
+            contains: cannot install cross-compiled binaries
+          file:
+            path: gopath/bin/windows_amd64/outdated.exe
+            exists: false
+      - run:
+          command: gup export --preserve-build-settings --file tools.json
+          env:
+            GOBIN: ""
+      - run:
+          command: gup update --reset-build-settings --file tools.json outdated.exe
+          env:
+            GOBIN: ""
+      - assert:
+          exit_code: 1
+          stderr:
+            contains: 'go install would write "outdated"'
+          file:
+            path: gopath/bin/outdated
+            exists: false
+      - assert:
+          file:
+            path: tools.json
+            contains: '"-tags": "keep"'
+      - run:
+          command: go version -m gopath/bin/outdated.exe
+      - assert:
+          stdout:
+            contains: v1.0.0
+
+  - name: reset rebuilds current and pinned binaries with the caller's settings
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=original gup.test/uptodate@v1.0.0
+      - run:
+          command: go install -tags=original gup.test/pinnable@v1.0.0
+      - run:
+          command: gup pin pinnable v1.0.0
+      - run:
+          command: gup export --preserve-build-settings
+      - run:
+          command: gup update --dry-run --reset-build-settings
+      - assert:
+          exit_code: 0
+          file:
+            path: home/.config/gup/gup.json
+            contains: '"-tags": "original"'
+      - run:
+          command: gup update --reset-build-settings --latest uptodate uptodate
+          env:
+            GOFLAGS: "-tags=local"
+      - assert:
+          exit_code: 0
+          file:
+            path: home/.config/gup/gup.json
+            contains: '"-tags": "original"'
+      - run:
+          command: gup update --reset-build-settings pinnable
+          env:
+            GOFLAGS: "-tags=local"
+      - assert:
+          exit_code: 0
+          file:
+            path: home/.config/gup/gup.json
+            not_contains: '"build_settings"'
+      - run:
+          command: go version -m gobin/uptodate
+      - assert:
+          stdout:
+            contains: "-tags=local"
+      - run:
+          command: go version -m gobin/pinnable
+      - assert:
+          stdout:
+            contains:
+              - v1.0.0
+              - "-tags=local"
+      - run:
+          command: gup import
+          env:
+            GOBIN: "${workdir}/fresh"
+            GOFLAGS: "-tags=imported"
+      - run:
+          command: go version -m fresh/uptodate
+      - assert:
+          stdout:
+            contains: "-tags=imported"
+
+  - name: warns about skipped linker flags and still keeps the build tags
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=netgo -ldflags=-buildid=old gup.test/outdated@v1.0.0
+      - run:
+          command: gup update --json outdated
+      - assert:
+          exit_code: 0
+          stderr:
+            contains: "outdated: could not fully preserve build settings: -ldflags"
+          stdout:
+            contains: '"status": "updated"'
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains: "-tags=netgo"
+            not_contains: "-buildid=old"
 
   - name: installs from @main when the main branch exists
     env: *iso

@@ -71,10 +71,8 @@ type Selection struct {
 	// Installed names every binary in $GOBIN, whether or not it matched a target
 	// or could be read. It is the candidate list for "did you mean" suggestions.
 	Installed []string
-	// GoVersionAvailable reports whether the installed Go version was detected.
-	// When it is false, callers must disable Go-version comparison (see issue
-	// #296).
-	GoVersionAvailable bool
+	// Toolchain is empty when the local Go version could not be read.
+	Toolchain goutil.LocalToolchain
 }
 
 // PackageInfoByTargets resolves the installed binaries matching targets (all
@@ -91,12 +89,12 @@ func PackageInfoByTargets(p *print.Printer, targets []string) (Selection, error)
 	}
 
 	filtered := FilterBinaryPaths(binList, targets)
-	pkgs, goVersionAvailable := goutil.GetPackageInformation(p, filtered)
+	pkgs, toolchain := goutil.GetPackageInformation(p, filtered)
 	return Selection{
-		Packages:           pkgs,
-		Missing:            MissingTargets(binList, targets),
-		Installed:          InstalledNames(binList),
-		GoVersionAvailable: goVersionAvailable,
+		Packages:  pkgs,
+		Missing:   MissingTargets(binList, targets),
+		Installed: InstalledNames(binList),
+		Toolchain: toolchain,
 	}, nil
 }
 

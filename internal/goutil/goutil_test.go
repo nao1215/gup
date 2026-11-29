@@ -224,11 +224,11 @@ func TestGetPackageInformation_goVersionFailure(t *testing.T) {
 	}
 	pathBin := filepath.Join("..", "cmd", "testdata", nameDir, nameBin)
 
-	pkgs, goVersionAvailable := GetPackageInformation(printer, []string{pathBin})
+	pkgs, toolchain := GetPackageInformation(printer, []string{pathBin})
 
 	// The Go-version detection failure is reported, not swallowed.
-	if goVersionAvailable {
-		t.Error("goVersionAvailable should be false when 'go version' fails")
+	if toolchain.Version != "" {
+		t.Error("toolchain.Version should be empty when 'go version' fails")
 	}
 	// Packages are still returned so module-version checks can proceed.
 	if len(pkgs) != 1 {
@@ -249,7 +249,7 @@ func TestGetPackageInformation_goVersionFailure(t *testing.T) {
 	if p.IsGoUpToDate() {
 		t.Fatal("precondition: IsGoUpToDate() should be false when the Go version is unknown")
 	}
-	ignoreGoUpdate := !goVersionAvailable
+	ignoreGoUpdate := toolchain.Version == ""
 	if goVersionForcesUpdate := !ignoreGoUpdate && !p.IsGoUpToDate(); goVersionForcesUpdate {
 		t.Error("Go-version comparison must be disabled on detection failure so it cannot force a reinstall")
 	}
@@ -302,6 +302,7 @@ func TestGetPackageVersion_golden(t *testing.T) {
 
 func TestGetPackageVersion_getting_error_from_gobin(t *testing.T) {
 	// Set env variable to temporary value and defer restore on Cleanup
+	t.Setenv("GOENV", "off")
 	t.Setenv("GOBIN", "")
 	t.Setenv("GOPATH", "")
 
@@ -343,6 +344,7 @@ func TestGetPackageVersion_package_has_no_version_info(t *testing.T) {
 
 func TestGoBin_gobin_and_gopath_is_empty(t *testing.T) {
 	// Set env variable to temporary value and defer restore on Cleanup
+	t.Setenv("GOENV", "off")
 	t.Setenv("GOBIN", "")
 	t.Setenv("GOPATH", "")
 
@@ -389,6 +391,19 @@ func TestGoBin_golden(t *testing.T) {
 	// Assert to be equal
 	if want != got {
 		t.Errorf("GoBin() should return %v. got: %v", want, got)
+	}
+}
+
+func TestGoBin_usesFirstGoPath(t *testing.T) {
+	t.Setenv("GOENV", "off")
+	t.Setenv(keyGoBin, "")
+	first := t.TempDir()
+	t.Setenv(keyGoPath, first+string(os.PathListSeparator)+t.TempDir())
+	if got := NewGoPaths().GOBIN; got != "" {
+		t.Fatalf("configured GOBIN = %q, want a GOPATH-only dry run", got)
+	}
+	if got, err := GoBin(); err != nil || got != filepath.Join(first, "bin") {
+		t.Fatalf("GoBin() = %q, %v; want bin under %s", got, err, first)
 	}
 }
 
@@ -1104,6 +1119,35 @@ func TestGoPaths_StartDryRunMode_setsTmpPath(t *testing.T) {
 
 	if _, err := os.Stat(gp.TmpPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("temporary directory should be removed after EndDryRunMode(). err: %v", err)
+	}
+}
+
+func TestGoPaths_dryRunRestoresProcessGOBIN(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "go.env")
+	writeFile(t, config, "GOBIN="+t.TempDir()+"\n")
+	t.Setenv("GOENV", config)
+	for _, name := range []string{"empty", "unset"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(keyGoBin, "")
+			if name == "unset" {
+				if err := os.Unsetenv(keyGoBin); err != nil {
+					t.Fatal(err)
+				}
+			}
+			gp := NewGoPaths()
+			if err := gp.StartDryRunMode(); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := GoBin(); err != nil || got != gp.TmpPath {
+				t.Errorf("GoBin() during dry run = %q, %v; want %q", got, err, gp.TmpPath)
+			}
+			if err := gp.EndDryRunMode(); err != nil {
+				t.Fatal(err)
+			}
+			if value, set := os.LookupEnv(keyGoBin); value != "" || set != (name == "empty") {
+				t.Errorf("GOBIN after dry run = %q (set=%t), want %s", value, set, name)
+			}
+		})
 	}
 }
 

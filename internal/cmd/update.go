@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -17,6 +18,8 @@ import (
 	"github.com/nao1215/gup/internal/print"
 	"github.com/spf13/cobra"
 )
+
+const resetBuildSettingsFlag = "reset-build-settings"
 
 const latestKeyword = "latest"
 
@@ -55,6 +58,7 @@ as GOTOOLCHAIN=auto allows), so an update never lowers the Go a binary uses.`,
 	// cmd.Flags().BoolP("main-all", "M", false, "update all binaries by @main or @master (delimiter: ',')")
 	cmd.Flags().IntP("jobs", "j", runtime.NumCPU(), "specify the number of CPU cores to use")
 	mustRegisterFlagCompletion(cmd, "jobs", completeNCPUs)
+	cmd.Flags().Bool(resetBuildSettingsFlag, false, "rebuild selected binaries with the current Go build settings")
 	cmd.Flags().Bool("ignore-go-update", false, "ignore updates to the Go toolchain")
 	cmd.Flags().Bool("json", false, "output result as machine-readable JSON")
 	cmd.Flags().BoolP("quiet", "q", false, "suppress up-to-date lines; show only updated/failed binaries plus a summary")
@@ -67,18 +71,20 @@ as GOTOOLCHAIN=auto allows), so an update never lowers the Go a binary uses.`,
 
 // updateOpts holds the parsed command-line flags for the update command.
 type updateOpts struct {
-	dryRun         bool
-	notify         bool
-	cpus           int // already clamped to >= 1
-	ignoreGoUpdate bool
-	jsonOut        bool
-	quiet          bool
-	timeout        time.Duration
-	excludePkgList []string
-	mainPkgNames   []string
-	masterPkgNames []string
-	latestPkgNames []string
-	confFile       string
+	resetBuildSettings bool
+	resetGOOS          string // Host OS of the go command when resetting settings.
+	dryRun             bool
+	notify             bool
+	cpus               int // already clamped to >= 1
+	ignoreGoUpdate     bool
+	jsonOut            bool
+	quiet              bool
+	timeout            time.Duration
+	excludePkgList     []string
+	mainPkgNames       []string
+	masterPkgNames     []string
+	latestPkgNames     []string
+	confFile           string
 }
 
 // parseUpdateFlags reads every flag of the update command in one place so gup()
@@ -98,6 +104,9 @@ func parseUpdateFlags(cmd *cobra.Command) (updateOpts, error) {
 	}
 	opts.cpus = clampJobs(opts.cpus)
 	if opts.ignoreGoUpdate, err = getFlagBool(cmd, "ignore-go-update"); err != nil {
+		return updateOpts{}, err
+	}
+	if opts.resetBuildSettings, err = getFlagBool(cmd, resetBuildSettingsFlag); err != nil {
 		return updateOpts{}, err
 	}
 	if opts.jsonOut, err = getFlagBool(cmd, "json"); err != nil {
@@ -154,7 +163,7 @@ func gup(deps dependencies, p *print.Printer, cmd *cobra.Command, args []string)
 	// When the installed Go version can't be detected, behave as
 	// --ignore-go-update so a transient "go version" failure does not force
 	// every binary to reinstall (see issue #296).
-	ignoreGoUpdate := opts.ignoreGoUpdate || !sel.GoVersionAvailable
+	opts.ignoreGoUpdate = opts.ignoreGoUpdate || sel.Toolchain.Version == ""
 
 	pkgselect.WarnMissing(sel.Missing, sel.Installed, func(msg string) { p.Warn(msg) })
 	if len(pkgs) == 0 {
@@ -219,18 +228,63 @@ func gup(deps dependencies, p *print.Printer, cmd *cobra.Command, args []string)
 		return 1
 	}
 
-	result, succeededPkgs, renamedPkgs := updateWithChannels(deps, p, pkgs, opts.dryRun, opts.notify, opts.cpus, ignoreGoUpdate, channelMap, pinnedMap, opts.timeout, opts.jsonOut, opts.quiet)
+	if opts.resetBuildSettings {
+		opts.resetGOOS, _, _ = strings.Cut(sel.Toolchain.Host, "/")
+		if opts.resetGOOS == "" {
+			opts.resetGOOS = runtime.GOOS
+		}
+	} else {
+		useHostArchitecture(pkgs, sel.Toolchain.Host)
+	}
+	result, succeededPkgs, renamedPkgs := updateWithChannels(deps, p, pkgs, opts, channelMap, pinnedMap)
 
-	if !opts.dryRun && (configstate.ShouldPersistChannels(opts.mainPkgNames, opts.masterPkgNames, opts.latestPkgNames) || len(renamedPkgs) > 0) {
-		merged := configstate.MergePackages(confPkgs, succeededPkgs, channelMap, renamedPkgs)
+	if opts.dryRun {
+		return result
+	}
+	settingsCleared := opts.resetBuildSettings && configstate.ClearSavedBuildSettings(confPkgs, succeededPkgs, renamedPkgs)
+	saveChannels := configstate.ShouldPersistChannels(opts.mainPkgNames, opts.masterPkgNames, opts.latestPkgNames) || len(renamedPkgs) > 0
+	if saveChannels {
+		confPkgs = configstate.MergePackages(confPkgs, succeededPkgs, channelMap, renamedPkgs)
+	}
+	if saveChannels || settingsCleared {
 		// The write goes to the file the lock was taken on, following the symlink
 		// exactly once: resolving it again here could land somewhere else.
-		if err := writeConfigFile(confPaths.writeTarget, merged); err != nil {
+		if err := writeConfigFile(confPaths.writeTarget, confPkgs); err != nil {
 			p.Warn("failed to write " + confPaths.write + ": " + err.Error())
+			if settingsCleared {
+				return 1
+			}
 		}
 	}
 
 	return result
+}
+
+// Let Go select the local target when the install will replace the selected file.
+func useHostArchitecture(pkgs []goutil.Package, host string) {
+	goos, arch, ok := strings.Cut(host, "/")
+	if !ok || goos == "" || arch == "" {
+		// Under emulation gup's GOARCH can differ from the go command's.
+		goos, arch, host = runtime.GOOS, "", "Go's default architecture"
+	}
+	for i := range pkgs {
+		p := &pkgs[i]
+		if p.Name != goInstallName(p.ImportPath, goos) {
+			continue
+		}
+		settings := p.BuildSettings
+		oldOS, oldArch := settings["GOOS"], settings["GOARCH"]
+		delete(settings, "GOOS")
+		delete(settings, "GOARCH")
+		if oldOS == "" || oldArch == "" || (oldOS == goos && oldArch == arch) {
+			continue
+		}
+		// For an unknown host architecture, let go env resolve CPU settings at install time.
+		if oldOS != goos || arch != "" {
+			p.BuildSettings = settings.Portable()
+		}
+		p.SkippedBuildSettings = append(p.SkippedBuildSettings, "target "+oldOS+"/"+oldArch+" (using "+host+")")
+	}
 }
 
 type updateResult struct {
@@ -243,15 +297,14 @@ type updateResult struct {
 	status      string // machine-readable status for --json output (see jsonout.go)
 }
 
-func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Package, dryRun, notification bool, cpus int, ignoreGoUpdate bool, channelMap map[string]goutil.UpdateChannel, pinnedMap map[string]string, timeout time.Duration, jsonOut, quiet bool) (exitCode int, succeeded []goutil.Package, renamed map[string]string) {
-	dryRunManager := goutil.NewGoPaths()
-
+func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Package, opts updateOpts, channelMap map[string]goutil.UpdateChannel, pinnedMap map[string]string) (exitCode int, succeeded []goutil.Package, renamed map[string]string) {
 	verCache := deps.newVerCache()
 
-	if !jsonOut && !quiet {
+	if !opts.jsonOut && !opts.quiet {
 		pr.Info("update binary under $GOPATH/bin or $GOBIN")
 	}
-	if dryRun {
+	if opts.dryRun {
+		dryRunManager := goutil.NewGoPaths()
 		if err := dryRunManager.StartDryRunMode(); err != nil {
 			pr.Err(fmt.Errorf("can not change to dry run mode: %w", err))
 			notify.Warn(pr, "gup", "Can not change to dry run mode")
@@ -267,7 +320,17 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 		}()
 	}
 
+	binDir, err := goutil.GoBin()
+	if err != nil {
+		pr.Err(err)
+		return 1, nil, nil
+	}
 	updater := func(ctx context.Context, p goutil.Package) updateResult {
+		settings := p.BuildSettings
+		if opts.resetBuildSettings {
+			settings = nil
+		}
+		ctx = goutil.WithBuildSettings(ctx, settings, binDir)
 		originalName := p.Name
 		// Resolve the update channel up front so the skip/update decision is
 		// derived from the version the selected channel would install, not from
@@ -289,7 +352,7 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 		// the channel-version lookup below.
 		if channel == goutil.UpdateChannelPinned {
 			p.PinnedVersion = pinnedMap[p.Name]
-			res := updatePinned(deps, ctx, p, ignoreGoUpdate)
+			res := updatePinned(deps, ctx, p, opts)
 			if res.updated && res.pkg.GoVersion != nil {
 				warnGoDowngrade(pr, res.pkg.Name, goBefore, res.pkg.GoVersion.Current)
 			}
@@ -325,14 +388,14 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 			p.Version.Latest = ver
 
 			// Check if we should update the package
-			shouldUpdate = modulePathChanged || !p.IsPackageUpToDate() || (!ignoreGoUpdate && !p.IsGoUpToDate())
+			shouldUpdate = opts.resetBuildSettings || modulePathChanged || !p.IsPackageUpToDate() || (!opts.ignoreGoUpdate && !p.IsGoUpToDate())
 		}
 
 		if !shouldUpdate {
 			// Up to date once the ignored Go delta is set aside: hide that delta so
 			// the rendered line reads "Already up-to-date" instead of a phantom
 			// "goX to goY" for a package that is not being reinstalled.
-			hideIgnoredGoDelta(&p, ignoreGoUpdate, jsonOut)
+			hideIgnoredGoDelta(&p, opts.ignoreGoUpdate, opts.jsonOut)
 			return updateResult{
 				updated: false,
 				pkg:     p,
@@ -347,14 +410,14 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 		if p.ImportPath == "" {
 			updateErr = fmt.Errorf("%s is not installed by 'go install' (or permission incorrect)", p.Name)
 		} else {
-			if err := installWithSelectedVersion(deps, ctx, p.ImportPath, channel); err != nil {
+			if err := installWithSelectedVersion(deps, ctx, p, opts.resetGOOS); err != nil {
 				newPkg, changed := resolveModulePathChange(p, err)
 				if !changed {
 					updateErr = fmt.Errorf("%s: %w", p.Name, err)
 				} else {
 					installedViaRetry = true
 					p = newPkg
-					if retryErr := installWithSelectedVersion(deps, ctx, p.ImportPath, channel); retryErr != nil {
+					if retryErr := installWithSelectedVersion(deps, ctx, p, opts.resetGOOS); retryErr != nil {
 						updateErr = fmt.Errorf("%s: %w", originalName, retryErr)
 					} else {
 						newName := binaryNameFromImportPath(p.ImportPath)
@@ -397,29 +460,48 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 	}
 
 	var onResult func(prefix string, v updateResult)
-	if !jsonOut {
+	if !opts.jsonOut {
 		// In quiet mode show only binaries that were actually updated.
-		onResult = resultLineRenderer(pr, quiet,
+		describe := updateResultStr
+		if opts.resetBuildSettings {
+			describe = func(p goutil.Package) string { return "rebuilt " + p.Version.Latest + " with current build settings" }
+		}
+		onResult = resultLineRenderer(pr, opts.quiet,
 			func(v updateResult) bool { return v.updated },
-			updateResultStr)
+			describe)
 	}
 
 	// update all packages
-	result, results := executePackages(pr, pkgs, cpus, timeout, updater, onResult)
+	result, results := executePackages(pr, pkgs, opts.cpus, opts.timeout, updater, onResult)
 
-	if jsonOut {
+	if !opts.resetBuildSettings {
+		for _, r := range results {
+			if r.updated {
+				warnSkippedBuildSettings(pr, r.pkg)
+			}
+		}
+	}
+	if opts.jsonOut {
 		if err := encodeJSONPackages(pr, resultsToJSONPackages(results)); err != nil {
 			pr.Err(err)
 			result = 1
 		}
-	} else if quiet {
+	} else if opts.quiet {
 		pr.Info(summarizeResults(results, false))
 	}
 
-	desktopNotifyIfNeeded(pr, result, notification)
+	desktopNotifyIfNeeded(pr, result, opts.notify)
 
 	succeededPkgs, renamedPkgs := succeededAndRenamed(results)
 	return result, succeededPkgs, renamedPkgs
+}
+
+func warnSkippedBuildSettings(pr *print.Printer, pkg goutil.Package) {
+	if len(pkg.SkippedBuildSettings) != 0 {
+		pr.Warn(fmt.Sprintf("%s: could not fully preserve build settings: %s", pkg.Name, strings.Join(pkg.SkippedBuildSettings, ", ")))
+	} else if pkg.BuildSettings != nil && len(pkg.BuildSettings) == 0 {
+		pr.Warn(pkg.Name + ": no build settings recorded in the installed binary")
+	}
 }
 
 // succeededAndRenamed derives the successfully-processed packages and the
@@ -481,7 +563,7 @@ func updateResultStr(p goutil.Package) string {
 // reinstalled at the pinned version (which may be a downgrade). On dry-run the
 // install runs into the throwaway GOBIN like every other update, so the
 // kept/reinstalled outcome is still shown.
-func updatePinned(deps dependencies, ctx context.Context, p goutil.Package, ignoreGoUpdate bool) updateResult {
+func updatePinned(deps dependencies, ctx context.Context, p goutil.Package, opts updateOpts) updateResult {
 	pinnedVer := strings.TrimSpace(p.PinnedVersion)
 	if pinnedVer == "" {
 		// Defensive: a pinned channel without a target should be impossible because
@@ -499,8 +581,8 @@ func updatePinned(deps dependencies, ctx context.Context, p goutil.Package, igno
 	}
 	p.Version.Latest = pinnedVer
 
-	goOutdated := !ignoreGoUpdate && p.GoVersion != nil && !p.IsGoUpToDate()
-	if p.PinSatisfied() && !goOutdated {
+	goOutdated := !opts.ignoreGoUpdate && p.GoVersion != nil && !p.IsGoUpToDate()
+	if !opts.resetBuildSettings && p.PinSatisfied() && !goOutdated {
 		// Hide any Go-version delta we are intentionally not acting on, so the
 		// human line reads a clean "pinned <ver>" instead of a phantom rebuild.
 		if p.GoVersion != nil {
@@ -524,7 +606,7 @@ func updatePinned(deps dependencies, ctx context.Context, p goutil.Package, igno
 		}
 	}
 
-	if err := deps.installByVersion(ctx, p.ImportPath, pinnedVer); err != nil {
+	if err := installWithSelectedVersion(deps, ctx, p, opts.resetGOOS); err != nil {
 		return updateResult{
 			updated: false,
 			pkg:     p,
@@ -547,20 +629,28 @@ func updatePinned(deps dependencies, ctx context.Context, p goutil.Package, igno
 	}
 }
 
-func installWithSelectedVersion(deps dependencies, ctx context.Context, importPath string, channel goutil.UpdateChannel) error {
-	switch goutil.NormalizeUpdateChannel(string(channel)) {
+func installWithSelectedVersion(deps dependencies, ctx context.Context, p goutil.Package, resetGOOS string) error {
+	if resetGOOS != "" {
+		name := goInstallName(p.ImportPath, resetGOOS)
+		if name != p.Name {
+			return fmt.Errorf("cannot reset %q: go install would write %q", p.Name, name)
+		}
+	}
+	switch goutil.NormalizeUpdateChannel(string(p.UpdateChannel)) {
 	case goutil.UpdateChannelLatest:
-		return deps.installLatest(ctx, importPath)
+		return deps.installLatest(ctx, p.ImportPath)
 	case goutil.UpdateChannelMain:
-		return deps.installMainOrMaster(ctx, importPath)
+		return deps.installMainOrMaster(ctx, p.ImportPath)
 	case goutil.UpdateChannelMaster:
-		return deps.installByVersion(ctx, importPath, "master")
+		return deps.installByVersion(ctx, p.ImportPath, "master")
 	case goutil.UpdateChannelPinned:
-		// Pinned packages are installed via updatePinned, never here; never silently
-		// degrade a pin to @latest.
-		return fmt.Errorf("pinned package %s must be installed at its recorded version, not via channel install", importPath)
+		version := strings.TrimSpace(p.PinnedVersion)
+		if version == "" {
+			return fmt.Errorf("pinned package %s has no recorded version", p.ImportPath)
+		}
+		return deps.installByVersion(ctx, p.ImportPath, version)
 	default:
-		return deps.installLatest(ctx, importPath)
+		return deps.installLatest(ctx, p.ImportPath)
 	}
 }
 
@@ -619,8 +709,23 @@ func binaryNameFromImportPath(importPath string) string {
 	return binaryNameFromImportPathWith(importPath, runtime.GOOS, os.Getenv("GOEXE"))
 }
 
+// Go names example.com/tool/v2 after the command. Only a final /vN with N >= 2 qualifies.
+var commandMajorVersion = regexp.MustCompile(`/v(?:[2-9]|[1-9][0-9]+)$`)
+
+func goCommandName(importPath string) string {
+	return filepath.Base(commandMajorVersion.ReplaceAllString(importPath, ""))
+}
+
+func goInstallName(importPath, goos string) string {
+	name := goCommandName(importPath)
+	if goos == goosWindows {
+		return name + exeSuffix
+	}
+	return name
+}
+
 func binaryNameFromImportPathWith(importPath, goos, goExe string) string {
-	binName := filepath.Base(importPath)
+	binName := goCommandName(importPath)
 	if goos == goosWindows {
 		goExe = strings.TrimSpace(goExe)
 		if goExe == "" {
