@@ -23,7 +23,10 @@
 #
 # The fixture programs (e2e/testproxy, gup.test/tagtool* and droppedtag) print
 # the build tags they were compiled with. Scenarios check results by running the
-# reinstalled program, by `go version -m`, or by reading gup.json.
+# reinstalled program, by `go version -m`, or by reading gup.json. They run on
+# Windows too: `gobin/tagtool` starts tagtool.exe there (Go's os/exec adds the
+# extension), `go version -m` reads the directory, and gup.json is checked by
+# import_path, since the name carries .exe on Windows.
 #
 # Run with: make e2e
 version: "1"
@@ -95,28 +98,39 @@ scenarios:
           stdout:
             contains: "tagtool v1.0.0 tags: [lab]"
 
-  - name: "-trimpath and -ldflags=-s -w are kept"
+  # `go version -m gobin` reads the directory, so the same step works where
+  # the binary is tagtool.exe.
+  - name: "-ldflags=-s -w is kept"
     tags: [issue579]
     env: *iso
     steps:
       - run:
           command: go install "-ldflags=-s -w" gup.test/tagtool@v1.0.0
       - run:
-          command: go install -trimpath gup.test/tagtool2@v1.0.0
+          command: gup update
+      - assert:
+          exit_code: 0
+      - run:
+          command: go version -m gobin
+      - assert:
+          stdout:
+            contains: ["gup.test/tagtool\tv1.1.0", "-ldflags=\"-s -w\""]
+
+  - name: "-trimpath is kept"
+    tags: [issue579]
+    env: *iso
+    steps:
+      - run:
+          command: go install -trimpath gup.test/tagtool@v1.0.0
       - run:
           command: gup update
       - assert:
           exit_code: 0
       - run:
-          command: go version -m gobin/tagtool
+          command: go version -m gobin
       - assert:
           stdout:
-            contains: ["gup.test/tagtool\tv1.1.0", "-ldflags=\"-s -w\""]
-      - run:
-          command: go version -m gobin/tagtool2
-      - assert:
-          stdout:
-            contains: ["gup.test/tagtool2\tv1.1.0", "-trimpath=true"]
+            contains: ["gup.test/tagtool\tv1.1.0", "-trimpath=true"]
 
   # --------------------------------------- what is deliberately not carried over
 
@@ -131,7 +145,7 @@ scenarios:
       - assert:
           exit_code: 0
       - run:
-          command: go version -m gobin/tagtool
+          command: go version -m gobin
       - assert:
           stdout:
             contains: "gup.test/tagtool\tv1.1.0"
@@ -148,7 +162,7 @@ scenarios:
       - assert:
           exit_code: 0
       - run:
-          command: go version -m gobin/tagtool
+          command: go version -m gobin
       - assert:
           stdout:
             contains: "gup.test/tagtool\tv1.1.0"
@@ -156,6 +170,9 @@ scenarios:
 
   - name: "a binary built for another platform is rebuilt for this one, without its tags"
     tags: [issue579, cross]
+    # The cross build is copied into GOBIN with POSIX shell steps (env -u, cp).
+    skip:
+      os: windows
     env: *iso
     steps:
       # A cross `go install` lands in $GOPATH/bin/<goos>_<goarch>; copying it
@@ -231,7 +248,7 @@ scenarios:
       - assert:
           exit_code: 0
       - run:
-          command: go version -m gobin/tagtool
+          command: go version -m gobin
       - assert:
           stdout:
             contains: ["-tags=lab", "-trimpath=true"]
@@ -274,7 +291,7 @@ scenarios:
           stdout:
             json:
               - { path: "$", length: 1 }
-              - { path: "$[0].name", equals: "droppedtag" }
+              - { path: "$[0].import_path", equals: "gup.test/droppedtag" }
               - { path: "$[0].status", equals: "updated" }
           stderr:
             contains: "droppedtag was rebuilt without -tags=legacy"
@@ -355,16 +372,15 @@ scenarios:
           command: gup export
       - assert:
           exit_code: 0
-      - run:
-          command: cat home/.config/gup/gup.json
       - assert:
-          stdout:
+          file:
+            path: home/.config/gup/gup.json
             json:
-              - { path: "$.schema_version", equals: 1 }
-              - { path: "$.packages[0].name", equals: "tagtool" }
-              - { path: "$.packages[0].build.tags[0]", equals: "netgo" }
-              - { path: "$.packages[0].build.tags[1]", equals: "osusergo" }
-              - { path: "$.packages[1].name", equals: "tagtool2" }
+                - { path: "$.schema_version", equals: 1 }
+                - { path: "$.packages[0].import_path", equals: "gup.test/tagtool" }
+                - { path: "$.packages[0].build.tags[0]", equals: "netgo" }
+                - { path: "$.packages[0].build.tags[1]", equals: "osusergo" }
+                - { path: "$.packages[1].import_path", equals: "gup.test/tagtool2" }
 
   - name: "export without build flags writes no build entry"
     tags: [issue579, U4, compat]
@@ -374,11 +390,13 @@ scenarios:
           command: go install gup.test/tagtool@v1.0.0
       - run:
           command: gup export
-      - run:
-          command: cat home/.config/gup/gup.json
       - assert:
-          stdout:
+          file:
+            path: home/.config/gup/gup.json
             contains: "\"schema_version\": 1"
+      - assert:
+          file:
+            path: home/.config/gup/gup.json
             not_contains: build
 
   - name: "import installs with the exported tags"
@@ -407,9 +425,9 @@ scenarios:
     tags: [issue579, U5, U8]
     env: *iso
     steps:
-      - run:
-          shell: true
-          command: mkdir -p home/.config/gup && printf '%s\n' '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["netgo"]}}]}' > home/.config/gup/gup.json
+      - fixture:
+          file: home/.config/gup/gup.json
+          content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["netgo"]}}]}'
       - run:
           command: gup import
           env:
@@ -426,9 +444,9 @@ scenarios:
     tags: [issue579, U5, warning-contract]
     env: *iso
     steps:
-      - run:
-          shell: true
-          command: mkdir -p home/.config/gup && printf '%s\n' '{"schema_version":1,"packages":[{"name":"droppedtag","import_path":"gup.test/droppedtag","version":"v1.1.0","channel":"latest","build":{"tags":["legacy"]}}]}' > home/.config/gup/gup.json
+      - fixture:
+          file: home/.config/gup/gup.json
+          content: '{"schema_version":1,"packages":[{"name":"droppedtag","import_path":"gup.test/droppedtag","version":"v1.1.0","channel":"latest","build":{"tags":["legacy"]}}]}'
       - run:
           command: gup import
       - assert:
@@ -445,9 +463,9 @@ scenarios:
     tags: [issue579, U5]
     env: *iso
     steps:
-      - run:
-          shell: true
-          command: mkdir -p home/.config/gup && printf '%s\n' '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"ldflags":["-X","main.v=1"]}}]}' > home/.config/gup/gup.json
+      - fixture:
+          file: home/.config/gup/gup.json
+          content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"ldflags":["-X","main.v=1"]}}]}'
       - run:
           command: gup import
       - assert:
@@ -468,14 +486,13 @@ scenarios:
           command: gup pin tagtool v1.0.0
       - run:
           command: gup export
-      - run:
-          command: cat home/.config/gup/gup.json
       - assert:
-          stdout:
+          file:
+            path: home/.config/gup/gup.json
             json:
-              - { path: "$.schema_version", equals: 2 }
-              - { path: "$.packages[0].channel", equals: "pinned" }
-              - { path: "$.packages[0].build.tags[0]", equals: "lab" }
+                - { path: "$.schema_version", equals: 2 }
+                - { path: "$.packages[0].channel", equals: "pinned" }
+                - { path: "$.packages[0].build.tags[0]", equals: "lab" }
       - run:
           command: gup remove --force tagtool
       - run:
@@ -494,27 +511,25 @@ scenarios:
     steps:
       - run:
           command: go install -tags=lab gup.test/tagtool@v1.1.0
-      - run:
-          shell: true
-          command: mkdir -p home/.config/gup && printf '%s\n' '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["lab"]}}]}' > home/.config/gup/gup.json
+      - fixture:
+          file: home/.config/gup/gup.json
+          content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["lab"]}}]}'
       - run:
           command: gup pin tagtool v1.0.0
-      - run:
-          command: cat home/.config/gup/gup.json
       - assert:
-          stdout:
+          file:
+            path: home/.config/gup/gup.json
             json:
-              - { path: "$.packages[0].channel", equals: "pinned" }
-              - { path: "$.packages[0].build.tags[0]", equals: "lab" }
+                - { path: "$.packages[0].channel", equals: "pinned" }
+                - { path: "$.packages[0].build.tags[0]", equals: "lab" }
       - run:
           command: gup unpin tagtool
-      - run:
-          command: cat home/.config/gup/gup.json
       - assert:
-          stdout:
+          file:
+            path: home/.config/gup/gup.json
             json:
-              - { path: "$.schema_version", equals: 1 }
-              - { path: "$.packages[0].build.tags[0]", equals: "lab" }
+                - { path: "$.schema_version", equals: 1 }
+                - { path: "$.packages[0].build.tags[0]", equals: "lab" }
 
   - name: "update follows the binary, not an edited build entry"
     tags: [issue579]
@@ -522,9 +537,9 @@ scenarios:
     steps:
       - run:
           command: go install -tags=lab gup.test/tagtool@v1.0.0
-      - run:
-          shell: true
-          command: mkdir -p home/.config/gup && printf '%s\n' '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["bindata"]}}]}' > home/.config/gup/gup.json
+      - fixture:
+          file: home/.config/gup/gup.json
+          content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["bindata"]}}]}'
       - run:
           command: gup update
       - assert:

@@ -22,7 +22,7 @@
 # completion, completion install, and the failure contracts -- runs on Windows.
 
 bug_report.atago.yaml	linux,darwin,windows
-buildflags.atago.yaml	linux,darwin	Runs the reinstalled programs from $GOBIN by their POSIX names and copies a cross-built binary with POSIX shell steps; the flag handling itself has no OS-specific branch and is unit-tested on Windows.
+buildflags.atago.yaml	linux,darwin,windows	Runs everywhere; the one scenario that copies a cross-built binary with POSIX shell steps carries its own skip.
 check.atago.yaml	linux,darwin	Asserts JSON name fields equal the bare binary name; on Windows every $GOBIN entry is name.exe, so each assertion would need a Windows twin.
 cli.atago.yaml	linux,darwin,windows
 completion.atago.yaml	linux,darwin,windows	Runs everywhere; the POSIX --install scenario carries its own skip and a Windows-only scenario covers the PowerShell install.
