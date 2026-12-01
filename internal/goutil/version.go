@@ -27,6 +27,10 @@ type Package struct {
 	// so check/update compare the installed version against the pin target
 	// without consulting @latest.
 	PinnedVersion string
+	// Inherited holds the build flags read from the installed binary that
+	// update tries again on reinstall. It is nil when there are none, and it is
+	// never read from or written to gup.json.
+	Inherited *InheritedBuild `json:"-"`
 }
 
 // IsPinned reports whether the package is pinned to a concrete version.

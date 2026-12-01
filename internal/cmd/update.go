@@ -33,7 +33,12 @@ If you execute '$ gup update', gup gets the package path of all commands
 under $GOPATH/bin and automatically updates commands to the latest version,
 using the current installed Go toolchain. A binary built with a newer Go than
 the installed one is rebuilt with that newer Go (downloaded by the go command,
-as GOTOOLCHAIN=auto allows), so an update never lowers the Go a binary uses.`,
+as GOTOOLCHAIN=auto allows), so an update never lowers the Go a binary uses.
+
+A binary keeps the -tags and -trimpath it was built with, and -ldflags or
+-gcflags made only of -s/-w and -N/-l. A flag set in GOFLAGS replaces the
+recorded one. If the new version does not build with the recorded flags, gup
+installs it without them and prints a warning.`,
 		Run: func(cmd *cobra.Command, args []string) {
 			p := printerFor(cmd)
 			OsExit(withStateLock(p, cmd, args, cmdNameUpdate, func() int {
@@ -283,6 +288,10 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 			goBefore = p.GoVersion.Current
 			ctx = goutil.WithMinGoToolchain(ctx, goBefore)
 		}
+		// Rebuild with the flags the binary was built with when they still
+		// apply (#579). update reads them from the binary, never from gup.json;
+		// import is what applies a file's "build" entry.
+		ctx = goutil.WithInheritedBuild(ctx, p)
 
 		// A pinned package is installed at its exact recorded version and never
 		// resolves @latest/@main/@master, so it is handled entirely separately from
@@ -292,6 +301,9 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 			res := updatePinned(deps, ctx, p, ignoreGoUpdate)
 			if res.updated && res.pkg.GoVersion != nil {
 				warnGoDowngrade(pr, res.pkg.Name, goBefore, res.pkg.GoVersion.Current)
+			}
+			if res.updated {
+				warnDroppedBuildFlags(ctx, pr, res.pkg.Name)
 			}
 			return res
 		}
@@ -369,6 +381,7 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 		}
 
 		if updateErr == nil {
+			warnDroppedBuildFlags(ctx, pr, p.Name)
 			// For @latest with no module-path surprises, p.Version.Latest
 			// is already correct from verCache; skip expensive buildinfo.ReadFile.
 			if p.UpdateChannel != goutil.UpdateChannelLatest || modulePathChanged || installedViaRetry {
@@ -448,6 +461,28 @@ func desktopNotifyIfNeeded(p *print.Printer, result int, enable bool) {
 			notify.Warn(p, "gup", "Some package can't update")
 		}
 	}
+}
+
+// warnDroppedBuildFlags warns when a binary was reinstalled without the build
+// flags recorded in it, because the build with them failed and the ordinary
+// install succeeded (#579).
+//
+// This is specified behavior, pinned by e2e/atago/buildflags.atago.yaml. The
+// update exits 0 because the binary did move to the version its channel names,
+// as it does today without those flags. The lost flags are reported on stderr
+// only, so stdout, including --json, is unchanged. This follows curl, which
+// prints "Warning: ..." to stderr and exits 0 when a transfer succeeds despite
+// something the user should know (curl 8.18.0: `curl --ssl file:///...` warns
+// that --ssl is insecure and exits 0). warnGoDowngrade does the same for a
+// binary rebuilt with an older Go.
+func warnDroppedBuildFlags(ctx context.Context, pr *print.Printer, name string) {
+	dropped := goutil.DroppedInheritedFlags(ctx)
+	if len(dropped) == 0 {
+		return
+	}
+	flags := strings.Join(dropped, " ")
+	pr.Warn(fmt.Sprintf("%s was rebuilt without %s (recorded in the old binary) because the build with them failed; "+
+		"go install with those flags shows the error", name, flags))
 }
 
 // warnGoDowngrade warns when a reinstalled binary ended up built with an older Go

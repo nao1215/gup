@@ -144,7 +144,7 @@ $ gup version
 ```
 
 ### Update all binaries
-`gup update` updates every binary under `$GOBIN` in parallel.
+`gup update` updates every binary under `$GOBIN` in parallel. Each binary keeps the build tags and `-trimpath` it was built with, so a tool installed with `go install -tags=netgo,osusergo` is rebuilt with those tags. `GOFLAGS` still applies to every binary and replaces a recorded flag of the same name. `gup export` writes the flags to `gup.json` and `gup import` installs with them. See [Build flags](https://nao1215.github.io/gup/reference/#build-flags) for the rules.
 
 ![update](./doc/img/update.gif)
 

@@ -51,6 +51,20 @@ type configPackage struct {
 	ImportPath string `json:"import_path"`
 	Version    string `json:"version"`
 	Channel    string `json:"channel"`
+	// Build holds the build flags import installs the package with (#579). It
+	// is omitted when there are none, so a file without build flags keeps the
+	// exact bytes earlier releases write. It stays in schema v1/v2: a release
+	// that predates it ignores the field and installs without the flags, which
+	// is what every release did before, instead of failing on a new schema.
+	Build *configBuild `json:"build,omitempty"`
+}
+
+// configBuild is the "build" entry of a package. See goutil.BuildSpec.
+type configBuild struct {
+	Tags     []string `json:"tags,omitempty"`
+	Trimpath bool     `json:"trimpath,omitempty"`
+	Ldflags  []string `json:"ldflags,omitempty"`
+	Gcflags  []string `json:"gcflags,omitempty"`
 }
 
 // FilePath return configuration-file path.
@@ -192,6 +206,19 @@ func parseConf(raw []byte, path string) ([]goutil.Package, error) {
 			pinnedVersion = version
 		}
 
+		var inherited *goutil.InheritedBuild
+		if v.Build != nil {
+			// A value outside what gup carries over fails the whole read, like an
+			// invalid pin, so a hand-edited file can't reach the go command.
+			inherited, err = goutil.NewInheritedBuildFromConfig(importPath, goutil.BuildSpec{
+				Tags: v.Build.Tags, Trimpath: v.Build.Trimpath, Ldflags: v.Build.Ldflags, Gcflags: v.Build.Gcflags,
+			})
+			if err != nil {
+				return nil, fmt.Errorf("%s package %q: invalid \"build\": %w (to fix it, edit %s and correct or remove this entry's \"build\")",
+					path, name, err, path)
+			}
+		}
+
 		binVer := goutil.Version{Current: version, Latest: ""}
 		goVer := goutil.Version{Current: "<from gup.json>", Latest: ""}
 		pkgs = append(pkgs, goutil.Package{
@@ -201,6 +228,7 @@ func parseConf(raw []byte, path string) ([]goutil.Package, error) {
 			GoVersion:     new(goVer),
 			UpdateChannel: channel,
 			PinnedVersion: pinnedVersion,
+			Inherited:     inherited,
 		})
 	}
 
@@ -225,6 +253,7 @@ func WriteConfFile(file io.Writer, pkgs []goutil.Package) error {
 			ImportPath: v.ImportPath,
 			Version:    version,
 			Channel:    string(channel),
+			Build:      buildFor(v),
 		})
 	}
 
@@ -239,6 +268,16 @@ func WriteConfFile(file io.Writer, pkgs []goutil.Package) error {
 		return fmt.Errorf("can't write gup.json: %w", err)
 	}
 	return nil
+}
+
+// buildFor returns the "build" entry to write for p, or nil when p carries no
+// build flags.
+func buildFor(p goutil.Package) *configBuild {
+	s := p.Inherited.Spec()
+	if len(s.Tags) == 0 && !s.Trimpath && len(s.Ldflags) == 0 && len(s.Gcflags) == 0 {
+		return nil
+	}
+	return &configBuild{Tags: s.Tags, Trimpath: s.Trimpath, Ldflags: s.Ldflags, Gcflags: s.Gcflags}
 }
 
 // normalizeConfVersion is the single place that decides which version string is

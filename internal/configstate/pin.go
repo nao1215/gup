@@ -34,6 +34,10 @@ func SetPin(confPkgs []goutil.Package, target goutil.Package, version string) ([
 		// otherwise leave a stale duplicate behind that overwrites the new pin on the
 		// next config read.
 		if sameIdentity(p, pinned) {
+			// Pinning changes the version only; a saved "build" entry stays.
+			if pinned.Inherited == nil {
+				pinned.Inherited = p.Inherited
+			}
 			if !replaced {
 				result = append(result, SanitizePackage(pinned))
 				replaced = true

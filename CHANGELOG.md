@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Added
+
+* `gup update` keeps a binary's build flags, and `gup export`/`gup import` carry them to another machine. A tool installed with `go install -tags=netgo,osusergo` used to come back from `gup update` without those tags, and `GOFLAGS` could not give different tools different tags in one run. gup now reads the flags recorded in each binary and passes `-tags`, `-trimpath`, and `-ldflags`/`-gcflags` made only of `-s`/`-w` and `-N`/`-l` to `go install` again. `export` writes them to an optional `build` entry in `gup.json`, `import` installs with them, and `pin`, `unpin` and `update` keep the entry. The file stays schema 1 or 2: v1.10.5 reads it and installs without the flags, and drops the entry if it rewrites the file. `GOOS`, `GOARCH`, the CPU level, `CGO_ENABLED`, `-buildmode`, `-X` and `-buildid` are not carried over, and a `build` entry with anything else is rejected. A flag set in `GOFLAGS` replaces the recorded one, and `GOFLAGS=-tags=` removes the tags. A binary built for another platform is rebuilt as before. If a tool does not build with the flags, gup installs it without them, exits 0 and prints a warning on stderr. `--timeout` bounds both builds together, and a timeout during the first one names the command with its flags. No flag is added. (#579)
+
 ### Changed
 
 * Mutation testing runs gomagi instead of gremlins, over the whole module on every pull request that changes Go code instead of only the changed lines; the run takes about a minute.

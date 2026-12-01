@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/nao1215/gup/internal/print"
 	"pgregory.net/rapid"
 )
@@ -181,7 +182,9 @@ func TestCollectPackageInformation_agreesWithGoVersionM(t *testing.T) {
 			case wantManaged && len(got) != 1:
 				t.Fatalf("gup skips %s, but `go version -m` reports %+v", bin, ref)
 			case wantManaged:
-				if diff := cmp.Diff(want, got[0]); diff != "" {
+				// Inherited build flags are checked against real builds in
+				// buildflags_test.go; this test compares the identity gup reads.
+				if diff := cmp.Diff(want, got[0], cmpopts.IgnoreFields(Package{}, "Inherited")); diff != "" {
 					t.Errorf("gup and `go version -m` disagree on %s (-go version -m +gup):\n%s", bin, diff)
 				}
 			}

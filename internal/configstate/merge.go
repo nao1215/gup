@@ -80,6 +80,9 @@ func MergePackages(confPkgs []goutil.Package, succeededPkgs []goutil.Package, ch
 			Version:       &goutil.Version{Current: PersistedVersion(persistSource)},
 			UpdateChannel: channel,
 			PinnedVersion: pinnedVersion,
+			// update keeps a saved "build" entry and never adds one; only export
+			// writes build flags from the installed binaries.
+			Inherited: savedBuild(byKey, aliasToKey, p),
 		})
 	}
 
@@ -124,6 +127,17 @@ func MergePackages(confPkgs []goutil.Package, succeededPkgs []goutil.Package, ch
 	return merged
 }
 
+// savedBuild returns the build flags of the saved entry that shares p's
+// identity, or nil when there is none.
+func savedBuild(byKey map[string]goutil.Package, aliasToKey map[string]string, p goutil.Package) *goutil.InheritedBuild {
+	for _, k := range identityKeys(p) {
+		if canonical, ok := aliasToKey[k]; ok {
+			return byKey[canonical].Inherited
+		}
+	}
+	return nil
+}
+
 // SanitizePackage returns a trimmed, channel-normalized copy of p suitable for
 // writing to gup.json. A missing/blank version is normalized to "latest". A
 // pinned package keeps its concrete pin target in both PinnedVersion and the
@@ -154,6 +168,7 @@ func SanitizePackage(p goutil.Package) goutil.Package {
 		Version:       &goutil.Version{Current: version},
 		UpdateChannel: channel,
 		PinnedVersion: pinnedVersion,
+		Inherited:     p.Inherited,
 	}
 }
 

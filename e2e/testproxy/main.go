@@ -46,6 +46,9 @@ type modVersion struct {
 	// "go install" of this version fails with the real "go.mod file ... contains
 	// one or more replace directives" error.
 	replace bool
+	// extra holds more files for the package directory, keyed by file name. The
+	// build-flag fixtures use it for files guarded by build tags (#579).
+	extra map[string]string
 }
 
 // branchRef maps a VCS ref (branch name) to a concrete version the proxy
@@ -88,6 +91,23 @@ func okMain(msg string) string {
 // badMain does not compile, so "go install" fails with a build error rather than
 // a branch-not-found error.
 const badMain = "package main\n\nfunc main() { thisSymbolDoesNotExist() }\n"
+
+// taggedMain is a main.go that prints msg and the build tags it was compiled
+// with, so a spec can read from the program's output which tags an install
+// used. header, when set, goes first (a //go:build line).
+func taggedMain(header, msg string) string {
+	return header + "package main\n\nimport \"fmt\"\n\nvar tags []string\n\nfunc main() { fmt.Println(\"" + msg + "\", \"tags:\", tags) }\n"
+}
+
+// tagFiles returns one file per tag, guarded by that tag, that adds the tag to
+// the list taggedMain prints.
+func tagFiles(tags ...string) map[string]string {
+	files := map[string]string{}
+	for _, tag := range tags {
+		files["tag_"+tag+".go"] = "//go:build " + tag + "\n\npackage main\n\nfunc init() { tags = append(tags, \"" + tag + "\") }\n"
+	}
+	return files
+}
 
 // fixtures returns the module versions and branch refs the proxy serves.
 //
@@ -134,6 +154,17 @@ func fixtures() ([]modVersion, []branchRef, map[string][]string, map[string]stri
 		// e2e for the replace-directive next-step hint.
 		{module: "gup.test/replaced", version: "v1.0.0", mainGo: okMain("replaced v1.0.0")},
 		{module: "gup.test/replaced", version: "v1.1.0", mainGo: okMain("replaced v1.1.0"), replace: true},
+		// tagtool and tagtool2: programs that print the build tags they were
+		// built with, to check that update keeps each tool's own tags (#579).
+		{module: "gup.test/tagtool", version: "v1.0.0", mainGo: taggedMain("", "tagtool v1.0.0"), extra: tagFiles("netgo", "osusergo", "bindata", "lab")},
+		{module: "gup.test/tagtool", version: "v1.1.0", mainGo: taggedMain("", "tagtool v1.1.0"), extra: tagFiles("netgo", "osusergo", "bindata", "lab")},
+		{module: "gup.test/tagtool2", version: "v1.0.0", mainGo: taggedMain("", "tagtool2 v1.0.0"), extra: tagFiles("netgo", "osusergo", "bindata", "lab")},
+		{module: "gup.test/tagtool2", version: "v1.1.0", mainGo: taggedMain("", "tagtool2 v1.1.0"), extra: tagFiles("netgo", "osusergo", "bindata", "lab")},
+		// droppedtag: v1.1.0 no longer builds with the "legacy" tag that v1.0.0
+		// was installed with, the way an upstream can retire a tag. Update must
+		// still succeed, as it does today without the tag.
+		{module: "gup.test/droppedtag", version: "v1.0.0", mainGo: taggedMain("", "droppedtag v1.0.0"), extra: tagFiles("legacy")},
+		{module: "gup.test/droppedtag", version: "v1.1.0", mainGo: taggedMain("//go:build !legacy\n\n", "droppedtag v1.1.0")},
 	}
 	branches := []branchRef{
 		{"gup.test/maintool", "main", "v0.0.0-20240101000000-00000000000a"},
@@ -152,6 +183,9 @@ func fixtures() ([]modVersion, []branchRef, map[string][]string, map[string]stri
 		"gup.test/badmaintool": {"v1.0.0"},
 		"gup.test/moved":       {"v1.0.0", "v1.1.0"},
 		"gup.test/replaced":    {"v1.0.0", "v1.1.0"},
+		"gup.test/droppedtag":  {"v1.0.0", "v1.1.0"},
+		"gup.test/tagtool2":    {"v1.0.0", "v1.1.0"},
+		"gup.test/tagtool":     {"v1.0.0", "v1.1.0"},
 	}
 	// @latest version per module. The go client resolves @latest even for a
 	// branch install (deprecation lookup), so branch-only modules point @latest
@@ -165,6 +199,9 @@ func fixtures() ([]modVersion, []branchRef, map[string][]string, map[string]stri
 		"gup.test/badmaintool": "v1.0.0",
 		"gup.test/moved":       "v1.1.0",
 		"gup.test/replaced":    "v1.1.0",
+		"gup.test/droppedtag":  "v1.1.0",
+		"gup.test/tagtool2":    "v1.1.0",
+		"gup.test/tagtool":     "v1.1.0",
 	}
 	return versions, branches, lists, latest
 }
@@ -208,7 +245,11 @@ func writeVersion(dir string, v modVersion) (err error) {
 	if v.pkgSubdir != "" {
 		mainGoPath = v.pkgSubdir + "/main.go"
 	}
-	for name, content := range map[string]string{"go.mod": moduleGoMod(v), mainGoPath: v.mainGo} {
+	files := map[string]string{"go.mod": moduleGoMod(v), mainGoPath: v.mainGo}
+	for name, content := range v.extra {
+		files[filepath.ToSlash(filepath.Join(filepath.Dir(mainGoPath), name))] = content
+	}
+	for name, content := range files {
 		w, werr := zw.Create(prefix + name)
 		if werr != nil {
 			return werr

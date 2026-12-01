@@ -18,7 +18,8 @@ func newExportCmd() *cobra.Command {
 Use export/import if you want to install the same Go binaries
 across multiple systems. This sub-command writes gup.json
 (default: $XDG_CONFIG_HOME/gup/gup.json), and the target system can
-apply it with 'gup import'.`,
+apply it with 'gup import'. A binary's -tags, -trimpath and -s/-w or -N/-l
+flags are written to its entry's "build"; the file stays schema 1 or 2.`,
 		Example: `  gup export
   gup export --output > gup.json`,
 		Args:              cobra.NoArgs,
@@ -116,7 +117,7 @@ func validPkgInfo(p *print.Printer, pkgs []goutil.Package) []goutil.Package {
 			p.Warn("can't get '" + v.Name + "' package path information. old go version binary")
 			continue
 		}
-		result = append(result, goutil.Package{Name: v.Name, ImportPath: v.ImportPath, Version: v.Version})
+		result = append(result, goutil.Package{Name: v.Name, ImportPath: v.ImportPath, Version: v.Version, Inherited: v.Inherited})
 	}
 	return result
 }
