@@ -1,6 +1,6 @@
 ## Unreleased
 
-## [v1.11.0](https://github.com/nao1215/gup/compare/v1.10.5...v1.11.0) (2026-12-01)
+## [v1.11.0](https://github.com/nao1215/gup/compare/v1.10.5...v1.11.0) (2026-12-02)
 
 ### Added
 
