@@ -68,6 +68,10 @@ func Install(importPath, version string) error {
 
 // InstallWithContext executes "$ go install <importPath>@<version>".
 //
+// When ctx carries build flags for importPath (see WithInheritedBuild), it
+// first runs "$ go install <flags> <importPath>@<version>" and falls back to
+// the command above if that build fails.
+//
 // When ctx carries a toolchain floor (see WithMinGoToolchain) that is newer than
 // the toolchain the go command would use, the install runs with
 // GOTOOLCHAIN=<floor>+auto so the go command downloads that toolchain instead
@@ -83,7 +87,7 @@ func InstallWithContext(ctx context.Context, importPath, version string) error {
 	toolchain, err := goToolchainEnv(ctx)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return installContextError(importPath, version, ctxErr)
+			return installContextError(importPath, version, nil, ctxErr)
 		}
 		return fmt.Errorf("can't install %s: %w", importPath, err)
 	}
@@ -95,9 +99,22 @@ func InstallWithContext(ctx context.Context, importPath, version string) error {
 		cmd.Env = append(os.Environ(), envGoToolchain+"="+toolchain)
 	}
 
+	// Try the flags recorded in the binary being replaced first (#579). If
+	// there are none, or that build fails, the ordinary install below runs
+	// unchanged, so its result and error decide the outcome as before.
+	ok, flags := tryInheritedInstall(ctx, importPath, version, cmd.Env)
+	if ok {
+		return nil
+	}
+	// --timeout bounds both builds together. If the deadline passed during the
+	// build with the recorded flags, that is the command to name.
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return installContextError(importPath, version, flags, ctxErr)
+	}
+
 	if err := cmd.Run(); err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return installContextError(importPath, version, ctxErr)
+			return installContextError(importPath, version, nil, ctxErr)
 		}
 		// A killed subprocess (e.g. SIGKILL) often writes nothing to stderr, so
 		// fall back to err (e.g. "signal: killed") to always name a cause.
@@ -113,10 +130,26 @@ func InstallWithContext(ctx context.Context, importPath, version string) error {
 	return nil
 }
 
+// installCommandLine renders `go install [flags] path@version` for a message,
+// quoting a flag that contains a space so the line can be pasted into a shell.
+func installCommandLine(importPath, version string, flags []string) string {
+	parts := []string{"go", "install"}
+	for _, f := range flags {
+		if strings.ContainsAny(f, " \t") {
+			f = `"` + f + `"`
+		}
+		parts = append(parts, f)
+	}
+	return strings.Join(append(parts, importPath+"@"+version), " ")
+}
+
 // installContextError reports an install stopped by --timeout or cancellation.
-func installContextError(importPath, version string, ctxErr error) error {
+// flags are the build flags of the install that was running, if any, so the
+// command it names is the one that ran out of time.
+func installContextError(importPath, version string, flags []string, ctxErr error) error {
 	if errors.Is(ctxErr, context.DeadlineExceeded) {
-		return fmt.Errorf("install of %s timed out; run `go install %s@%s` manually or raise --timeout (0 disables it): %w", importPath, importPath, version, ctxErr)
+		return fmt.Errorf("install of %s timed out; run `%s` manually or raise --timeout (0 disables it): %w",
+			importPath, installCommandLine(importPath, version, flags), ctxErr)
 	}
 	return fmt.Errorf("install of %s canceled: %w", importPath, ctxErr)
 }

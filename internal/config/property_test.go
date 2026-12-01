@@ -164,6 +164,12 @@ func FuzzParseConf(f *testing.F) {
 		`{"schema_version":1,"packages":[{"name":"a","import_path":"example.com/a","version":"v1","channel":"nightly"}]}`,
 		`{"schema_version":99,"packages":[]}`,
 		`{"schema_version":1,"packages":[`,
+		`{"schema_version":1,"packages":[{"name":"a","import_path":"example.com/a","version":"v1.0.0","channel":"latest","build":{"tags":["netgo","osusergo"],"trimpath":true,"ldflags":["-s","-w"],"gcflags":["-N","-l"]}}]}`,
+		`{"schema_version":2,"packages":[{"name":"a","import_path":"example.com/a","version":"v1.0.0","channel":"pinned","build":{"tags":["lab"]}}]}`,
+		`{"schema_version":1,"packages":[{"name":"a","import_path":"example.com/a","version":"latest","channel":"latest","build":{}}]}`,
+		// An empty list must round-trip like a missing one (found by this fuzzer).
+		`{"schema_version":1,"packages":[{"name":"a","import_path":"example.com/a","version":"v1.0.0","channel":"latest","build":{"tags":[],"ldflags":["-w"]}}]}`,
+		`{"schema_version":1,"packages":[{"name":"a","import_path":"example.com/a","version":"latest","channel":"latest","build":{"ldflags":["-X","x=1"]}}]}`,
 	} {
 		f.Add([]byte(seed))
 	}
@@ -197,6 +203,9 @@ func FuzzParseConf(f *testing.F) {
 				got.UpdateChannel != want.UpdateChannel || got.PinnedVersion != want.PinnedVersion ||
 				got.Version.Current != want.Version.Current {
 				t.Fatalf("round trip changed entry %d: %+v -> %+v\ninput: %q", i, want, got, raw)
+			}
+			if !reflect.DeepEqual(got.Inherited.Spec(), want.Inherited.Spec()) {
+				t.Fatalf("round trip changed the build entry %d: %+v -> %+v\ninput: %q", i, want.Inherited.Spec(), got.Inherited.Spec(), raw)
 			}
 		}
 

@@ -661,8 +661,10 @@ func Test_update_modulePathChangedOnGetLatest(t *testing.T) {
 	}
 
 	var installCalls []string
-	deps.installLatest = func(_ context.Context, importPath string) error {
+	var installFlags []string
+	deps.installLatest = func(ctx context.Context, importPath string) error {
 		installCalls = append(installCalls, importPath)
+		installFlags = goutil.InheritedFlags(ctx, importPath)
 		return nil
 	}
 	deps.installMainOrMaster = func(context.Context, string) error {
@@ -679,6 +681,7 @@ func Test_update_modulePathChangedOnGetLatest(t *testing.T) {
 			Name:       testBinAir,
 			ImportPath: oldImport,
 			ModulePath: oldModule,
+			Inherited:  renameTestBuild(t, oldImport),
 			Version: &goutil.Version{
 				Current: testVersion123,
 			},
@@ -699,6 +702,9 @@ func Test_update_modulePathChangedOnGetLatest(t *testing.T) {
 	}
 	if diff := cmp.Diff([]string{newImport}, installCalls); diff != "" {
 		t.Errorf("install import path calls mismatch (-want +got):\n%s", diff)
+	} // The renamed tool keeps the flags recorded in the old binary (#579).
+	if diff := cmp.Diff([]string{renameTestTags}, installFlags); diff != "" {
+		t.Errorf("flags for the renamed import path mismatch (-want +got):\n%s", diff)
 	}
 }
 
@@ -722,8 +728,10 @@ func Test_update_modulePathChangedOnInstall(t *testing.T) {
 	}
 
 	var installCalls []string
-	deps.installLatest = func(_ context.Context, importPath string) error {
+	var installFlags [][]string
+	deps.installLatest = func(ctx context.Context, importPath string) error {
 		installCalls = append(installCalls, importPath)
+		installFlags = append(installFlags, goutil.InheritedFlags(ctx, importPath))
 		switch len(installCalls) {
 		case 1:
 			return modulePathMismatchErr(oldModule, newModule)
@@ -739,6 +747,7 @@ func Test_update_modulePathChangedOnInstall(t *testing.T) {
 			Name:       testBinAir,
 			ImportPath: oldImport,
 			ModulePath: newModule,
+			Inherited:  renameTestBuild(t, oldImport),
 			Version: &goutil.Version{
 				Current: testVersionOne,
 			},
@@ -756,7 +765,22 @@ func Test_update_modulePathChangedOnInstall(t *testing.T) {
 	}
 	if diff := cmp.Diff([]string{oldImport, newImport}, installCalls); diff != "" {
 		t.Errorf("install import path calls mismatch (-want +got):\n%s", diff)
+	} // Both the first install and the retry under the new path get the flags.
+	if diff := cmp.Diff([][]string{{renameTestTags}, {renameTestTags}}, installFlags); diff != "" {
+		t.Errorf("flags per install mismatch (-want +got):\n%s", diff)
 	}
+}
+
+const renameTestTags = "-tags=lab"
+
+// renameTestBuild returns the build flags of a binary built with -tags=lab.
+func renameTestBuild(t *testing.T, importPath string) *goutil.InheritedBuild {
+	t.Helper()
+	b, err := goutil.NewInheritedBuildFromConfig(importPath, goutil.BuildSpec{Tags: []string{"lab"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 func modulePathMismatchErr(requiredPath, declaredPath string) error {

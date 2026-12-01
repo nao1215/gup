@@ -180,6 +180,7 @@ func collectPackageInformation(p *print.Printer, binList []string, goVer string)
 				ModulePath: info.Main.Path,
 				Version:    NewVersion(),
 				GoVersion:  NewVersion(),
+				Inherited:  newInheritedBuild(info.Path, info.Settings),
 			}
 			pkg.Version.Current = info.Main.Version
 			pkg.GoVersion.Current, _, _ = strings.Cut(info.GoVersion, " ")

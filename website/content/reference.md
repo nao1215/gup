@@ -81,7 +81,18 @@ gup fails and asks you to choose rather than picking one.
 
 `schema_version` is `1` while nothing is pinned and `2` once anything is, so
 without pins gup keeps writing files that older releases can read. gup reads
-both. A malformed file, an unknown `channel`, an unsupported `schema_version`,
+both.
+
+An entry can also have a `build` object with the flags of
+[Build flags](#build-flags), for example
+`"build": {"tags": ["netgo", "osusergo"], "trimpath": true, "ldflags": ["-s", "-w"]}`.
+`export` writes it from the binary and leaves it out when there are no such
+flags, `import` installs with it, and `pin`, `unpin` and `update` keep it when
+they rewrite the file. It does not change `schema_version`: v1.10.5 and
+earlier read the file and install without the flags, and drop `build` if they
+rewrite the file; the next `export` writes it again. A value outside
+[Build flags](#build-flags), such as `-X` in `ldflags`, is an error naming the
+tool. A malformed file, an unknown `channel`, an unsupported `schema_version`,
 or a `pinned` entry with no concrete version is an error; gup never downgrades
 a saved channel to `latest`.
 
@@ -94,6 +105,48 @@ every command that reads the file, because the go command would resolve them
 again on every run. The error names the file, the tool and the
 value; fix it by setting that entry's `version` to one of the accepted forms, or
 its `channel` to `latest` to unpin it.
+
+## Build flags
+
+`gup update` and `gup migrate` rebuild a binary with these flags when
+`go version -m` shows them in the binary:
+
+- `-tags`, when every tag is made of letters, digits, `_` and `.`
+- `-trimpath`
+- `-ldflags` made only of `-s` and `-w`
+- `-gcflags` made only of `-N` and `-l`
+
+Other settings are not carried over. Go records `GOOS`, `GOARCH`, the CPU
+level (`GOAMD64` and the like), `CGO_ENABLED`, `-buildmode` and `-compiler`
+for every build, so the binary cannot say whether someone chose them; they
+come from your environment as before. `-X` and `-buildid` are not replayed
+either, since a fixed value would carry the old version string or build ID
+into the new release. With `-trimpath`, Go does not record `-ldflags`, so
+`-s -w` cannot be read back from such a binary.
+
+A flag named in `GOFLAGS` (the environment or `go env -w`) replaces the
+recorded one for every binary, and an empty value removes it:
+`GOFLAGS=-tags= gup update` installs without the recorded tags. The new
+binary records what it was built with, so the next update follows it.
+
+A binary built for another `GOOS` or `GOARCH` is rebuilt for this machine
+without its flags. When `update` follows a module that moved to a new path,
+the renamed tool keeps the flags.
+
+`import` installs with the `build` entry of each tool in `gup.json`, under the
+same rules: `GOFLAGS` on the importing machine wins, and a tool that does not
+build with the flags there (a tag only one OS defines, say) is installed
+without them, with the warning below. `update` reads the binary, not
+`gup.json`, so a `build` you edit by hand takes effect through `import`.
+
+If the new version does not build with the flags, gup installs it
+without them, exits `0`, and prints one warning to stderr naming the binary
+and the flags it left out. Stdout, including `--json`, is unchanged. A tag
+you set yourself in `GOFLAGS` is never left out; if the build fails with it,
+the update fails.
+
+`--timeout` bounds the two builds together. If it runs out during the build
+with the recorded flags, the error names that command, flags included.
 
 ## Running two gup commands at once
 

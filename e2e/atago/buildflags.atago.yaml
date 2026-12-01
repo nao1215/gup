@@ -1,0 +1,601 @@
+# Build flags carried over on update, migrate, export and import (issue #579).
+#
+# gup update reinstalls a binary with the build flags recorded in it when they
+# still apply: -tags, -trimpath, and -ldflags/-gcflags made only of -s/-w and
+# -N/-l. gup export writes the same flags to an optional "build" entry of
+# gup.json, which stays schema v1/v2, and gup import installs with them. No
+# flag or environment variable is added. Each tool keeps its own tags in one
+# plain `gup update`, the caller's GOFLAGS still wins, and a binary built
+# without flags is reinstalled with the same `go install` as before. update
+# reads the binary, never the file: a changed "build" entry takes effect
+# through import.
+#
+# When the build with the recorded flags fails and the ordinary install
+# succeeds, the update is a success with a warning. This is the specification.
+# It follows curl, which prints "Warning: ..." to stderr and exits 0 when a
+# transfer succeeds despite something the user should know:
+#   - exit code 0: the binary moved to the version its channel names, as today;
+#   - one "gup:WARN" line on stderr naming the binary and the flags left out;
+#   - stdout unchanged, so `gup update --json` stays a valid JSON array with
+#     status "updated";
+#   - no warning at all when the recorded flags were used.
+# The scenarios tagged "warning-contract" below pin each of these points.
+#
+# The fixture programs (e2e/testproxy, gup.test/tagtool* and droppedtag) print
+# the build tags they were compiled with. Scenarios check results by running the
+# reinstalled program, by `go version -m`, or by reading gup.json. They run on
+# Windows too: `gobin/tagtool` starts tagtool.exe there (Go's os/exec adds the
+# extension), `go version -m` reads the directory, and gup.json is checked by
+# import_path, since the name carries .exe on Windows.
+#
+# Run with: make e2e
+version: "1"
+
+suite:
+  name: gup keeps per-tool build flags on update, migrate, export and import (offline)
+
+scenarios:
+  # ------------------------------------------------ the request in issue #579
+
+  - name: "one gup update keeps different tags on different tools"
+    tags: [issue579, U9]
+    env: &iso
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOBIN: "${workdir}/gobin"
+      GOPATH: "${workdir}/gopath"
+    steps:
+      - run:
+          command: go install -tags=netgo,osusergo gup.test/tagtool@v1.0.0
+      - run:
+          command: go install -tags=bindata gup.test/tagtool2@v1.0.0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+      - run:
+          command: gobin/tagtool
+      - assert:
+          stdout:
+            contains: "tagtool v1.1.0 tags: [netgo osusergo]"
+      - run:
+          command: gobin/tagtool2
+      - assert:
+          stdout:
+            contains: "tagtool2 v1.1.0 tags: [bindata]"
+
+  - name: "updating one tool by name keeps its tags (gup list | gup update <name> loop)"
+    tags: [issue579, U3]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=lab gup.test/tagtool@v1.0.0
+      - run:
+          command: gup update tagtool
+      - assert:
+          exit_code: 0
+      - run:
+          command: gobin/tagtool
+      - assert:
+          stdout:
+            contains: "tagtool v1.1.0 tags: [lab]"
+
+  - name: "a pinned tool reinstalled at its pin keeps its tags"
+    tags: [issue579, pin]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=lab gup.test/tagtool@v1.1.0
+      - run:
+          command: gup pin tagtool v1.0.0
+      - run:
+          command: gup update tagtool
+      - assert:
+          exit_code: 0
+      - run:
+          command: gobin/tagtool
+      - assert:
+          stdout:
+            contains: "tagtool v1.0.0 tags: [lab]"
+
+  # `go version -m gobin` reads the directory, so the same step works where
+  # the binary is tagtool.exe.
+  - name: "-ldflags=-s -w is kept"
+    tags: [issue579]
+    env: *iso
+    steps:
+      - run:
+          command: go install "-ldflags=-s -w" gup.test/tagtool@v1.0.0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+      - run:
+          command: go version -m gobin
+      - assert:
+          stdout:
+            contains: ["gup.test/tagtool\tv1.1.0", "-ldflags=\"-s -w\""]
+
+  - name: "-trimpath is kept"
+    tags: [issue579]
+    env: *iso
+    steps:
+      - run:
+          command: go install -trimpath gup.test/tagtool@v1.0.0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+      - run:
+          command: go version -m gobin
+      - assert:
+          stdout:
+            contains: ["gup.test/tagtool\tv1.1.0", "-trimpath=true"]
+
+  - name: "a tool whose module moved to a new path keeps its tags"
+    tags: [issue579, rename]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=lab gup.test/oldtagtool@v1.0.0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+          stderr:
+            not_contains: WARN
+      - run:
+          command: gobin/newtagtool
+      - assert:
+          stdout:
+            contains: "newtagtool v1.1.0 tags: [lab]"
+
+  - name: "migrate keeps each tool's tags when it moves them to a new GOBIN"
+    tags: [issue579, migrate]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=netgo,osusergo gup.test/tagtool@v1.0.0
+          env:
+            GOBIN: "${workdir}/before"
+      - run:
+          command: go install -tags=bindata gup.test/tagtool2@v1.0.0
+          env:
+            GOBIN: "${workdir}/before"
+      - run:
+          command: gup migrate "${workdir}/before" "${workdir}/after"
+      - assert:
+          exit_code: 0
+          stderr:
+            not_contains: WARN
+      - run:
+          command: after/tagtool
+      - assert:
+          stdout:
+            contains: "tagtool v1.0.0 tags: [netgo osusergo]"
+      - run:
+          command: after/tagtool2
+      - assert:
+          stdout:
+            contains: "tagtool2 v1.0.0 tags: [bindata]"
+
+  # --------------------------------------- what is deliberately not carried over
+
+  - name: "a binary built without flags is reinstalled without flags"
+    tags: [issue579, compat]
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/tagtool@v1.0.0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+      - run:
+          command: go version -m gobin
+      - assert:
+          stdout:
+            contains: "gup.test/tagtool\tv1.1.0"
+            not_contains: ["-tags", "-trimpath", "-ldflags", "-gcflags"]
+
+  - name: "a version stamp (-X) is not replayed onto the new release"
+    tags: [issue579]
+    env: *iso
+    steps:
+      - run:
+          command: go install "-ldflags=-X main.stamp=v1.0.0" gup.test/tagtool@v1.0.0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+      - run:
+          command: go version -m gobin
+      - assert:
+          stdout:
+            contains: "gup.test/tagtool\tv1.1.0"
+            not_contains: "-ldflags"
+
+  - name: "a binary built for another platform is rebuilt for this one, without its tags"
+    tags: [issue579, cross]
+    # The cross build is copied into GOBIN with POSIX shell steps (env -u, cp).
+    skip:
+      os: windows
+    env: *iso
+    steps:
+      # A cross `go install` lands in $GOPATH/bin/<goos>_<goarch>; copying it
+      # into GOBIN reproduces a binary brought over from another machine.
+      - run:
+          shell: true
+          command: env -u GOBIN GOOS=freebsd GOARCH=amd64 go install -tags=lab gup.test/tagtool@v1.0.0 && mkdir -p gobin && cp gopath/bin/freebsd_amd64/tagtool gobin/tagtool
+      - run:
+          command: gup update tagtool
+      - assert:
+          exit_code: 0
+      - run:
+          command: gobin/tagtool
+      - assert:
+          stdout:
+            contains: "tagtool v1.1.0 tags: []"
+
+  # ----------------------------------------------- the caller's GOFLAGS still wins
+
+  - name: "GOFLAGS=-tags=... replaces every tool's tags for that run"
+    tags: [issue579, U8]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=netgo,osusergo gup.test/tagtool@v1.0.0
+      - run:
+          command: go install -tags=bindata gup.test/tagtool2@v1.0.0
+      - run:
+          command: gup update
+          env:
+            GOFLAGS: "-mod=mod -tags=lab"
+      - assert:
+          exit_code: 0
+      - run:
+          command: gobin/tagtool
+      - assert:
+          stdout:
+            contains: "tags: [lab]"
+      - run:
+          command: gobin/tagtool2
+      - assert:
+          stdout:
+            contains: "tags: [lab]"
+
+  - name: "GOFLAGS=-tags= drops the recorded tags"
+    tags: [issue579, U8]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=netgo,osusergo gup.test/tagtool@v1.0.0
+      - run:
+          command: gup update
+          env:
+            GOFLAGS: "-mod=mod -tags="
+      - assert:
+          exit_code: 0
+      - run:
+          command: gobin/tagtool
+      - assert:
+          stdout:
+            contains: "tagtool v1.1.0 tags: []"
+
+  - name: "flags in GOFLAGS that the binary did not record still apply (issue #66 usage)"
+    tags: [issue579, U8]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=lab gup.test/tagtool@v1.0.0
+      - run:
+          command: gup update
+          env:
+            GOFLAGS: "-mod=mod -trimpath -ldflags=-s"
+      - assert:
+          exit_code: 0
+      - run:
+          command: go version -m gobin
+      - assert:
+          stdout:
+            contains: ["-tags=lab", "-trimpath=true"]
+
+  # ------------------------------------------------ exit codes callers rely on
+
+  - name: "a recorded tag the new release no longer builds with: exit 0 and a warning on stderr"
+    tags: [issue579, U1, compat, warning-contract]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=legacy gup.test/droppedtag@v1.0.0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: droppedtag
+            not_contains: WARN
+          stderr:
+            # The name is droppedtag.exe on Windows, so it is checked apart
+            # from the rest of the message.
+            contains:
+              - "gup:WARN"
+              - "droppedtag"
+              - " was rebuilt without -tags=legacy (recorded in the old binary) because the build with them failed"
+      - run:
+          command: gobin/droppedtag
+      - assert:
+          stdout:
+            contains: "droppedtag v1.1.0 tags: []"
+
+  - name: "the same update with --json: stdout is still the JSON array, the warning stays on stderr"
+    tags: [issue579, U1, compat, warning-contract, json]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=legacy gup.test/droppedtag@v1.0.0
+      - run:
+          command: gup update --json
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - { path: "$", length: 1 }
+              - { path: "$[0].import_path", equals: "gup.test/droppedtag" }
+              - { path: "$[0].status", equals: "updated" }
+          stderr:
+            contains: " was rebuilt without -tags=legacy"
+
+  - name: "the same update with --quiet still warns on stderr"
+    tags: [issue579, warning-contract]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=legacy gup.test/droppedtag@v1.0.0
+      - run:
+          command: gup update -q
+      - assert:
+          exit_code: 0
+          stderr:
+            contains: " was rebuilt without -tags=legacy"
+
+  - name: "no warning when the recorded flags were used"
+    tags: [issue579, warning-contract]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=lab gup.test/tagtool@v1.0.0
+      - run:
+          command: gup update --json
+      - assert:
+          exit_code: 0
+          stderr:
+            equals: ""
+          stdout:
+            json:
+              - { path: "$[0].status", equals: "updated" }
+
+  - name: "no warning for a binary built without flags"
+    tags: [issue579, warning-contract, compat]
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/tagtool@v1.0.0
+      - run:
+          command: gup update --json
+      - assert:
+          exit_code: 0
+          stderr:
+            equals: ""
+
+  - name: "a tag the caller sets in GOFLAGS is not dropped to make a build pass"
+    tags: [issue579, U1]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=legacy gup.test/droppedtag@v1.0.0
+      - run:
+          command: gup update droppedtag
+          env:
+            GOFLAGS: "-mod=mod -tags=legacy"
+      - assert:
+          exit_code: 1
+      - run:
+          command: gobin/droppedtag
+      - assert:
+          stdout:
+            contains: "droppedtag v1.0.0 tags: [legacy]"
+
+  # ------------------------------------------- export and import (gup.json)
+
+  - name: "export writes the build entry and stays schema v1"
+    tags: [issue579, U4, compat]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=netgo,osusergo gup.test/tagtool@v1.0.0
+      - run:
+          command: go install gup.test/tagtool2@v1.0.0
+      - run:
+          command: gup update
+      - run:
+          command: gup export
+      - assert:
+          exit_code: 0
+      - assert:
+          file:
+            path: home/.config/gup/gup.json
+            json:
+                - { path: "$.schema_version", equals: 1 }
+                - { path: "$.packages[0].import_path", equals: "gup.test/tagtool" }
+                - { path: "$.packages[0].build.tags[0]", equals: "netgo" }
+                - { path: "$.packages[0].build.tags[1]", equals: "osusergo" }
+                - { path: "$.packages[1].import_path", equals: "gup.test/tagtool2" }
+
+  - name: "export without build flags writes no build entry"
+    tags: [issue579, U4, compat]
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/tagtool@v1.0.0
+      - run:
+          command: gup export
+      - assert:
+          file:
+            path: home/.config/gup/gup.json
+            contains: "\"schema_version\": 1"
+      - assert:
+          file:
+            path: home/.config/gup/gup.json
+            not_contains: build
+
+  - name: "import installs with the exported tags"
+    tags: [issue579, U5]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=netgo,osusergo gup.test/tagtool@v1.1.0
+      - run:
+          command: gup export
+      - run:
+          command: gup remove --force tagtool
+      - run:
+          command: gup import
+      - assert:
+          exit_code: 0
+          stderr:
+            equals: ""
+      - run:
+          command: gobin/tagtool
+      - assert:
+          stdout:
+            contains: "tagtool v1.1.0 tags: [netgo osusergo]"
+
+  - name: "import: GOFLAGS on the importing machine replaces the file's tags"
+    tags: [issue579, U5, U8]
+    env: *iso
+    steps:
+      - fixture:
+          file: home/.config/gup/gup.json
+          content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["netgo"]}}]}'
+      - run:
+          command: gup import
+          env:
+            GOFLAGS: "-mod=mod -tags=lab"
+      - assert:
+          exit_code: 0
+      - run:
+          command: gobin/tagtool
+      - assert:
+          stdout:
+            contains: "tagtool v1.1.0 tags: [lab]"
+
+  - name: "import: a tag that does not build here falls back with a warning, exit 0"
+    tags: [issue579, U5, warning-contract]
+    env: *iso
+    steps:
+      - fixture:
+          file: home/.config/gup/gup.json
+          content: '{"schema_version":1,"packages":[{"name":"droppedtag","import_path":"gup.test/droppedtag","version":"v1.1.0","channel":"latest","build":{"tags":["legacy"]}}]}'
+      - run:
+          command: gup import
+      - assert:
+          exit_code: 0
+          stderr:
+            contains: " was rebuilt without -tags=legacy"
+      - run:
+          command: gobin/droppedtag
+      - assert:
+          stdout:
+            contains: "droppedtag v1.1.0 tags: []"
+
+  - name: "import rejects a build entry outside what gup carries over"
+    tags: [issue579, U5]
+    env: *iso
+    steps:
+      - fixture:
+          file: home/.config/gup/gup.json
+          content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"ldflags":["-X","main.v=1"]}}]}'
+      - run:
+          command: gup import
+      - assert:
+          exit_code: 1
+          stderr:
+            contains: ["package \"tagtool\"", "invalid \"build\""]
+          file:
+            path: gobin/tagtool
+            exists: false
+
+  - name: "a pinned tool exports as v2 with its build entry and imports at its pin with its tags"
+    tags: [issue579, pin]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=lab gup.test/tagtool@v1.0.0
+      - run:
+          command: gup pin tagtool v1.0.0
+      - run:
+          command: gup export
+      - assert:
+          file:
+            path: home/.config/gup/gup.json
+            json:
+                - { path: "$.schema_version", equals: 2 }
+                - { path: "$.packages[0].channel", equals: "pinned" }
+                - { path: "$.packages[0].build.tags[0]", equals: "lab" }
+      - run:
+          command: gup remove --force tagtool
+      - run:
+          command: gup import
+      - assert:
+          exit_code: 0
+      - run:
+          command: gobin/tagtool
+      - assert:
+          stdout:
+            contains: "tagtool v1.0.0 tags: [lab]"
+
+  - name: "pin and unpin keep the build entry"
+    tags: [issue579, pin]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=lab gup.test/tagtool@v1.1.0
+      - fixture:
+          file: home/.config/gup/gup.json
+          content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["lab"]}}]}'
+      - run:
+          command: gup pin tagtool v1.0.0
+      - assert:
+          file:
+            path: home/.config/gup/gup.json
+            json:
+                - { path: "$.packages[0].channel", equals: "pinned" }
+                - { path: "$.packages[0].build.tags[0]", equals: "lab" }
+      - run:
+          command: gup unpin tagtool
+      - assert:
+          file:
+            path: home/.config/gup/gup.json
+            json:
+                - { path: "$.schema_version", equals: 1 }
+                - { path: "$.packages[0].build.tags[0]", equals: "lab" }
+
+  - name: "update follows the binary, not an edited build entry"
+    tags: [issue579]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=lab gup.test/tagtool@v1.0.0
+      - fixture:
+          file: home/.config/gup/gup.json
+          content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["bindata"]}}]}'
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+      - run:
+          command: gobin/tagtool
+      - assert:
+          stdout:
+            contains: "tagtool v1.1.0 tags: [lab]"

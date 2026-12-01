@@ -1,5 +1,5 @@
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
-[![All Contributors](https://img.shields.io/badge/all_contributors-38-orange.svg?style=flat-square)](#contributors-)
+[![All Contributors](https://img.shields.io/badge/all_contributors-39-orange.svg?style=flat-square)](#contributors-)
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 [![CI](https://github.com/nao1215/gup/actions/workflows/unit_test.yml/badge.svg)](https://github.com/nao1215/gup/actions/workflows/unit_test.yml)
 [![E2E](https://github.com/nao1215/gup/actions/workflows/e2e.yml/badge.svg)](https://github.com/nao1215/gup/actions/workflows/e2e.yml)
@@ -144,7 +144,7 @@ $ gup version
 ```
 
 ### Update all binaries
-`gup update` updates every binary under `$GOBIN` in parallel.
+`gup update` updates every binary under `$GOBIN` in parallel. Each binary keeps the build tags and `-trimpath` it was built with, so a tool installed with `go install -tags=netgo,osusergo` is rebuilt with those tags. `GOFLAGS` still applies to every binary and replaces a recorded flag of the same name. `gup export` writes the flags to `gup.json` and `gup import` installs with them. See [Build flags](https://nao1215.github.io/gup/reference/#build-flags) for the rules.
 
 ![update](./doc/img/update.gif)
 
@@ -543,6 +543,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center" valign="top" width="14.28%"><a href="https://nikolasgrottendieck.com/"><img src="https://avatars.githubusercontent.com/u/887496?v=4?s=64" width="64px;" alt="Nikolas Grottendieck"/><br /><sub><b>Nikolas Grottendieck</b></sub></a><br /><a href="#platform-Okeanos" title="Packaging/porting to new platform">📦</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/gebi"><img src="https://avatars.githubusercontent.com/u/659?v=4?s=64" width="64px;" alt="Michael Gebetsroither"/><br /><sub><b>Michael Gebetsroither</b></sub></a><br /><a href="https://github.com/nao1215/gup/issues?q=author%3Agebi" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="14.28%"><a href="http://www.kunpeng.blog/en"><img src="https://avatars.githubusercontent.com/u/68572236?v=4?s=64" width="64px;" alt="Kunpeng Xie"/><br /><sub><b>Kunpeng Xie</b></sub></a><br /><a href="#ideas-pentaoa" title="Ideas, Planning, & Feedback">🤔</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://www.zuplu.com"><img src="https://avatars.githubusercontent.com/u/97512?v=4?s=64" width="64px;" alt="Ömer Güven"/><br /><sub><b>Ömer Güven</b></sub></a><br /><a href="#ideas-DragonWork" title="Ideas, Planning, & Feedback">🤔</a></td>
     </tr>
   </tbody>
 </table>

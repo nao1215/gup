@@ -519,7 +519,9 @@ func TestExecute_Export(t *testing.T) {
 			args  []string
 			want  string
 		}{
-			name:  testNameSuccess,
+			name: testNameSuccess,
+			// These fixtures were built with -ldflags="-s -w", which export
+			// writes to each entry's "build" (#579).
 			gobin: filepath.Join("testdata", "check_success_for_windows"),
 			args:  []string{testCmdGup, testCmdExport},
 			want: `{
@@ -529,13 +531,25 @@ func TestExecute_Export(t *testing.T) {
       "name": "gal.exe",
       "import_path": "github.com/nao1215/gal/cmd/gal",
       "version": "latest",
-      "channel": "latest"
+      "channel": "latest",
+      "build": {
+        "ldflags": [
+          "-s",
+          "-w"
+        ]
+      }
     },
     {
       "name": "posixer.exe",
       "import_path": "github.com/nao1215/posixer",
       "version": "latest",
-      "channel": "latest"
+      "channel": "latest",
+      "build": {
+        "ldflags": [
+          "-s",
+          "-w"
+        ]
+      }
     }
   ]
 }

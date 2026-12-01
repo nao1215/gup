@@ -27,7 +27,10 @@ Use export/import if you want to install the same Go binaries
 across multiple systems.
 First, run 'gup export' on the source environment and copy gup.json.
 Then run 'gup import' on the target environment to install the
-versions recorded in that gup.json.`,
+versions recorded in that gup.json, with the build flags in each entry's
+"build" (see 'gup update --help'). GOFLAGS on the target replaces them, and a
+tool that does not build with them there is installed without them, with a
+warning.`,
 		Example: `  gup import
   gup import --file gup.json`,
 		Args:              cobra.NoArgs,
@@ -157,6 +160,10 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 		}
 		p.Version.Current = ver
 
+		// Install with the entry's "build" flags, if any (#579), under the same
+		// rules as update: GOFLAGS wins, and a build that fails with them is
+		// retried without them and reported by warnDroppedBuildFlags.
+		ctx = goutil.WithInheritedBuild(ctx, p)
 		if err := installByVersionCtx(ctx, p.ImportPath, ver); err != nil {
 			return updateResult{
 				updated: false,
@@ -164,6 +171,7 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 				err:     fmt.Errorf("%s: %w", p.Name, err),
 			}
 		}
+		warnDroppedBuildFlags(ctx, pr, p.Name)
 
 		return updateResult{
 			updated: true,

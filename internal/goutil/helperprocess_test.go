@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Environment variables that select TestHelperProcess behavior. The harness
@@ -34,6 +35,11 @@ const (
 	// envHelperEchoToolchain makes the helper fail and print the GOTOOLCHAIN it
 	// was started with, so a test can see what the install passed to go.
 	envHelperEchoToolchain = "GO_HELPER_ECHO_TOOLCHAIN"
+	// envHelperInherit drives the inherited-build-flag tests (#579). `go env`
+	// prints a linux/amd64 environment with empty GOFLAGS, a plain install
+	// succeeds, and an install with flags either hangs until it is killed
+	// ("hang") or fails ("fail").
+	envHelperInherit = "GO_HELPER_INHERIT"
 )
 
 // Shared version literals used across the helper-process tests. They are
@@ -127,6 +133,10 @@ func TestHelperProcess(t *testing.T) {
 			args = args[i+1:]
 			break
 		}
+	}
+
+	if mode := os.Getenv(envHelperInherit); mode != "" {
+		helperInherit(mode, args)
 	}
 
 	if os.Getenv(envHelperEchoToolchain) == "1" {
@@ -416,5 +426,40 @@ func TestGetInstalledGoVersion_helperProcess_noVersionToken(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "can't find go version string") {
 		t.Errorf("error should report the missing version token. got: %v", err)
+	}
+}
+
+// helperInherit implements envHelperInherit and never returns.
+func helperInherit(mode string, args []string) {
+	if len(args) > 0 && args[0] == "env" {
+		if _, err := fmt.Fprint(os.Stdout, `{"GOFLAGS":"","GOOS":"linux","GOARCH":"amd64"}`); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	withFlags := false
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") {
+			withFlags = true
+		}
+	}
+	if !withFlags {
+		os.Exit(0)
+	}
+	if mode == "hang" {
+		time.Sleep(time.Minute)
+	}
+	os.Exit(1)
+}
+
+// withHelperInherit swaps goCommandContext for the envHelperInherit helper.
+func withHelperInherit(t *testing.T, mode string) {
+	t.Helper()
+	old := goCommandContext
+	t.Cleanup(func() { goCommandContext = old })
+	goCommandContext = func(ctx context.Context, args ...string) *exec.Cmd {
+		cmd := helperCommand(ctx, args...)
+		cmd.Env = append(os.Environ(), envHelperProcess+"=1", envHelperInherit+"="+mode)
+		return cmd
 	}
 }
