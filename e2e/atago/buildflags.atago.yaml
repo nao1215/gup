@@ -132,6 +132,24 @@ scenarios:
           stdout:
             contains: ["gup.test/tagtool\tv1.1.0", "-trimpath=true"]
 
+  - name: "a tool whose module moved to a new path keeps its tags"
+    tags: [issue579, rename]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=lab gup.test/oldtagtool@v1.0.0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+          stderr:
+            not_contains: WARN
+      - run:
+          command: gobin/newtagtool
+      - assert:
+          stdout:
+            contains: "newtagtool v1.1.0 tags: [lab]"
+
   # --------------------------------------- what is deliberately not carried over
 
   - name: "a binary built without flags is reinstalled without flags"
@@ -269,9 +287,12 @@ scenarios:
             contains: droppedtag
             not_contains: WARN
           stderr:
+            # The name is droppedtag.exe on Windows, so it is checked apart
+            # from the rest of the message.
             contains:
               - "gup:WARN"
-              - "droppedtag was rebuilt without -tags=legacy (recorded in the old binary) because the build with them failed"
+              - "droppedtag"
+              - " was rebuilt without -tags=legacy (recorded in the old binary) because the build with them failed"
       - run:
           command: gobin/droppedtag
       - assert:
@@ -294,7 +315,7 @@ scenarios:
               - { path: "$[0].import_path", equals: "gup.test/droppedtag" }
               - { path: "$[0].status", equals: "updated" }
           stderr:
-            contains: "droppedtag was rebuilt without -tags=legacy"
+            contains: " was rebuilt without -tags=legacy"
 
   - name: "the same update with --quiet still warns on stderr"
     tags: [issue579, warning-contract]
@@ -307,7 +328,7 @@ scenarios:
       - assert:
           exit_code: 0
           stderr:
-            contains: "droppedtag was rebuilt without -tags=legacy"
+            contains: " was rebuilt without -tags=legacy"
 
   - name: "no warning when the recorded flags were used"
     tags: [issue579, warning-contract]
@@ -452,7 +473,7 @@ scenarios:
       - assert:
           exit_code: 0
           stderr:
-            contains: "droppedtag was rebuilt without -tags=legacy"
+            contains: " was rebuilt without -tags=legacy"
       - run:
           command: gobin/droppedtag
       - assert:
