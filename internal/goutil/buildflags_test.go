@@ -37,11 +37,7 @@ func inheritedArgList(b *InheritedBuild) []string {
 	if b == nil {
 		return nil
 	}
-	args := make([]string, 0, len(b.spec.flags()))
-	for _, f := range b.spec.flags() {
-		args = append(args, f.arg)
-	}
-	return args
+	return b.spec.args()
 }
 
 func TestNewInheritedBuild(t *testing.T) {

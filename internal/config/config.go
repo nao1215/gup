@@ -274,7 +274,7 @@ func WriteConfFile(file io.Writer, pkgs []goutil.Package) error {
 // build flags.
 func buildFor(p goutil.Package) *configBuild {
 	s := p.Inherited.Spec()
-	if len(s.Tags) == 0 && !s.Trimpath && len(s.Ldflags) == 0 && len(s.Gcflags) == 0 {
+	if s.IsZero() {
 		return nil
 	}
 	return &configBuild{Tags: s.Tags, Trimpath: s.Trimpath, Ldflags: s.Ldflags, Gcflags: s.Gcflags}

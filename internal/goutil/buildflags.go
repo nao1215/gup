@@ -48,8 +48,8 @@ type BuildSpec struct {
 	Gcflags []string
 }
 
-// isZero reports whether s asks for no flag.
-func (s BuildSpec) isZero() bool {
+// IsZero reports whether s asks for no flag.
+func (s BuildSpec) IsZero() bool {
 	return len(s.Tags) == 0 && !s.Trimpath && len(s.Ldflags) == 0 && len(s.Gcflags) == 0
 }
 
@@ -93,6 +93,19 @@ func nilIfEmpty(s []string) []string {
 		return nil
 	}
 	return s
+}
+
+// args returns the go command arguments for s, in the order of flags.
+func (s BuildSpec) args() []string {
+	flags := s.flags()
+	if len(flags) == 0 {
+		return nil
+	}
+	args := make([]string, 0, len(flags))
+	for _, f := range flags {
+		args = append(args, f.arg)
+	}
+	return args
 }
 
 // Spec returns the flags b carries. It is the zero BuildSpec for a nil b.
@@ -143,7 +156,7 @@ func newInheritedBuild(importPath string, settings []debug.BuildSetting) *Inheri
 			}
 		}
 	}
-	if b.spec.isZero() || b.goos == "" || b.goarch == "" {
+	if b.spec.IsZero() || b.goos == "" || b.goarch == "" {
 		return nil
 	}
 	return b
@@ -172,7 +185,7 @@ func NewInheritedBuildFromConfig(importPath string, s BuildSpec) (*InheritedBuil
 	if err := s.validate(); err != nil {
 		return nil, err
 	}
-	if s.isZero() {
+	if s.IsZero() {
 		return nil, nil //nolint:nilnil // no flags is not an error
 	}
 	return &InheritedBuild{importPath: importPath, spec: s}, nil
@@ -240,6 +253,16 @@ func DroppedInheritedFlags(ctx context.Context) []string {
 		return nil
 	}
 	return a.dropped
+}
+
+// InheritedFlags returns the flags ctx asks InstallWithContext to try for
+// importPath, before GOFLAGS is taken into account, or nil when there are none.
+func InheritedFlags(ctx context.Context, importPath string) []string {
+	a := inheritedBuild(ctx, importPath)
+	if a == nil {
+		return nil
+	}
+	return a.build.spec.args()
 }
 
 // inheritedBuild returns the attempt stored by WithInheritedBuild when its

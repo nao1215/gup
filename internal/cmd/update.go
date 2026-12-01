@@ -323,7 +323,7 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 					}
 				}
 				modulePathChanged = true
-				p = newPkg
+				ctx, p = followRename(ctx, newPkg)
 
 				ver, err = verCache.Get(ctx, p.ModulePath, channel)
 				if err != nil {
@@ -365,11 +365,7 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 					updateErr = fmt.Errorf("%s: %w", p.Name, err)
 				} else {
 					installedViaRetry = true
-					p = newPkg
-					// The renamed module is the same tool, so it gets the same
-					// recorded flags, with the same fallback and warning.
-					p.Inherited = p.Inherited.ForImportPath(p.ImportPath)
-					ctx = goutil.WithInheritedBuild(ctx, p)
+					ctx, p = followRename(ctx, newPkg)
 					if retryErr := installWithSelectedVersion(deps, ctx, p.ImportPath, channel); retryErr != nil {
 						updateErr = fmt.Errorf("%s: %w", originalName, retryErr)
 					} else {
@@ -612,6 +608,14 @@ func resolveModulePathChange(pkg goutil.Package, err error) (goutil.Package, boo
 	pkg.ImportPath = replaceImportPathPrefix(pkg.ImportPath, requiredPath, declaredPath)
 	pkg.ModulePath = declaredPath
 	return pkg, true
+}
+
+// followRename moves the recorded build flags of a package whose module was
+// renamed to its new import path (#579). The renamed module is the same tool,
+// so it is built with the same flags, with the same fallback and warning.
+func followRename(ctx context.Context, renamed goutil.Package) (context.Context, goutil.Package) {
+	renamed.Inherited = renamed.Inherited.ForImportPath(renamed.ImportPath)
+	return goutil.WithInheritedBuild(ctx, renamed), renamed
 }
 
 func replaceImportPathPrefix(importPath, oldModulePath, newModulePath string) string {
