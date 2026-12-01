@@ -108,8 +108,8 @@ its `channel` to `latest` to unpin it.
 
 ## Build flags
 
-`gup update` rebuilds a binary with these flags when `go version -m` shows
-them in the binary:
+`gup update` and `gup migrate` rebuild a binary with these flags when
+`go version -m` shows them in the binary:
 
 - `-tags`, when every tag is made of letters, digits, `_` and `.`
 - `-trimpath`

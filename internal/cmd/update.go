@@ -613,6 +613,10 @@ func resolveModulePathChange(pkg goutil.Package, err error) (goutil.Package, boo
 // followRename moves the recorded build flags of a package whose module was
 // renamed to its new import path (#579). The renamed module is the same tool,
 // so it is built with the same flags, with the same fallback and warning.
+// Every command that reinstalls after resolveModulePathChange (update's version
+// lookup and install retry, migrate's install retry) goes through it, so state
+// carried per import path is moved in one place. check only looks up versions
+// and never installs, so it does not need it.
 func followRename(ctx context.Context, renamed goutil.Package) (context.Context, goutil.Package) {
 	renamed.Inherited = renamed.Inherited.ForImportPath(renamed.ImportPath)
 	return goutil.WithInheritedBuild(ctx, renamed), renamed

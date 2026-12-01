@@ -10,10 +10,10 @@ import (
 	"strings"
 )
 
-// InheritedBuild holds the build flags that update and import pass to
-// `go install` again for one binary (issue #579). update reads them from the
-// installed binary; import reads them from the "build" entry of gup.json, and
-// export writes that entry from the binary.
+// InheritedBuild holds the build flags that update, migrate and import pass to
+// `go install` again for one binary (issue #579). update and migrate read them
+// from the installed binary; import reads them from the "build" entry of
+// gup.json, and export writes that entry from the binary.
 //
 // It keeps -tags, -trimpath, and -ldflags/-gcflags made only of -s/-w and
 // -N/-l, which Go records only when someone set them. Go records GOOS, GOARCH,

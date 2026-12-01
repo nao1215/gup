@@ -1,4 +1,4 @@
-# Build flags carried over on update, export and import (issue #579).
+# Build flags carried over on update, migrate, export and import (issue #579).
 #
 # gup update reinstalls a binary with the build flags recorded in it when they
 # still apply: -tags, -trimpath, and -ldflags/-gcflags made only of -s/-w and
@@ -32,7 +32,7 @@
 version: "1"
 
 suite:
-  name: gup keeps per-tool build flags on update, export and import (offline)
+  name: gup keeps per-tool build flags on update, migrate, export and import (offline)
 
 scenarios:
   # ------------------------------------------------ the request in issue #579
@@ -149,6 +149,35 @@ scenarios:
       - assert:
           stdout:
             contains: "newtagtool v1.1.0 tags: [lab]"
+
+  - name: "migrate keeps each tool's tags when it moves them to a new GOBIN"
+    tags: [issue579, migrate]
+    env: *iso
+    steps:
+      - run:
+          command: go install -tags=netgo,osusergo gup.test/tagtool@v1.0.0
+          env:
+            GOBIN: "${workdir}/before"
+      - run:
+          command: go install -tags=bindata gup.test/tagtool2@v1.0.0
+          env:
+            GOBIN: "${workdir}/before"
+      - run:
+          command: gup migrate "${workdir}/before" "${workdir}/after"
+      - assert:
+          exit_code: 0
+          stderr:
+            not_contains: WARN
+      - run:
+          command: after/tagtool
+      - assert:
+          stdout:
+            contains: "tagtool v1.0.0 tags: [netgo osusergo]"
+      - run:
+          command: after/tagtool2
+      - assert:
+          stdout:
+            contains: "tagtool2 v1.0.0 tags: [bindata]"
 
   # --------------------------------------- what is deliberately not carried over
 

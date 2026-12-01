@@ -335,6 +335,48 @@ func Test_migratePackages_install(t *testing.T) {
 	}
 }
 
+// Test_migratePackages_renameCarriesBuildFlags pins #579 on migrate's rename
+// retry: the recorded flags reach both the first install and the retry under
+// the new import path.
+func Test_migratePackages_renameCarriesBuildFlags(t *testing.T) {
+	after := t.TempDir()
+	t.Setenv("GOBIN", t.TempDir())
+
+	original := installByVersionMigrateCtx
+	t.Cleanup(func() { installByVersionMigrateCtx = original })
+
+	var calls []string
+	var flags [][]string
+	installByVersionMigrateCtx = func(ctx context.Context, importPath, _ string) error {
+		calls = append(calls, importPath)
+		flags = append(flags, goutil.InheritedFlags(ctx, importPath))
+		if len(calls) == 1 {
+			return modulePathMismatchErr(testOldModule, testNewModule)
+		}
+		return nil
+	}
+
+	pkgs := []goutil.Package{{
+		Name:       testBinAir,
+		ImportPath: testOldModule,
+		ModulePath: testOldModule,
+		Version:    &goutil.Version{Current: testVersion123},
+		Inherited:  renameTestBuild(t, testOldModule),
+	}}
+	out := captureMigrateOutput(t, func(p *print.Printer) {
+		if got := migratePackages(p, pkgs, after, false, false, 1, false, 0); got != 0 {
+			t.Fatalf("migratePackages() = %d, want 0", got)
+		}
+	})
+
+	if diff := cmp.Diff([]string{testOldModule, testNewModule}, calls); diff != "" {
+		t.Fatalf("install calls mismatch (-want +got):\n%s\noutput: %s", diff, out)
+	}
+	if diff := cmp.Diff([][]string{{renameTestTags}, {renameTestTags}}, flags); diff != "" {
+		t.Errorf("flags per install mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func Test_migratePackages_addOnlySkip(t *testing.T) {
 	after := t.TempDir()
 	t.Setenv("GOBIN", t.TempDir())

@@ -45,7 +45,8 @@ func newMigrateCmd() *cobra.Command {
 
 gup migrate scans the binaries under BEFORE_PATH, reads the exact
 'import path@version' recorded in each binary's build info, and reinstalls
-them into AFTER_PATH using the same versions (no automatic upgrade to @latest).
+them into AFTER_PATH using the same versions (no automatic upgrade to @latest)
+and the build flags 'gup update' keeps (see 'gup update --help').
 
 This is useful when the real path of $GOBIN changes between Go toolchains.
 For example, when 'mise' updates Go, the resolved $GOBIN can differ per Go
@@ -315,6 +316,9 @@ func migratePackages(pr *print.Printer, pkgs []goutil.Package, afterPath string,
 			goBefore = p.GoVersion.Current
 			ctx = goutil.WithMinGoToolchain(ctx, goBefore)
 		}
+		// Rebuild with the flags recorded in the binary being moved, under the
+		// same rules as update (#579).
+		ctx = goutil.WithInheritedBuild(ctx, p)
 		// GOBIN points at AFTER_PATH here, so this reads the reinstalled binary.
 		warnIfDowngraded := func(importPath string) {
 			name := binaryNameFromImportPath(importPath)
@@ -331,13 +335,16 @@ func migratePackages(pr *print.Printer, pkgs []goutil.Package, afterPath string,
 			// The module was renamed: retry with the new import path, keeping
 			// the same exact version. No old-binary removal is needed here.
 			newPkg.Version = p.Version
+			ctx, newPkg = followRename(ctx, newPkg)
 			if retryErr := installByVersionMigrateCtx(ctx, newPkg.ImportPath, version); retryErr != nil {
 				return updateResult{pkg: newPkg, err: fmt.Errorf("%s: %w", p.Name, retryErr)}
 			}
 			warnIfDowngraded(newPkg.ImportPath)
+			warnDroppedBuildFlags(ctx, pr, newPkg.Name)
 			return updateResult{updated: true, pkg: newPkg}
 		}
 		warnIfDowngraded(p.ImportPath)
+		warnDroppedBuildFlags(ctx, pr, p.Name)
 		return updateResult{updated: true, pkg: p}
 	}
 
