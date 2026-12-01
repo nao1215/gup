@@ -41,7 +41,7 @@ jobs:
       # Release artifacts are built with Go 1.27 (latest patch), not go.mod's
       # minimum, so the smoke job exercises exactly the toolchain release.yml
       # publishes with.
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         id: go
         with:
           go-version: "1.27"
@@ -123,7 +123,7 @@ jobs:
 
       # go version -m reads the GOOS/GOARCH recorded inside each binary, which is
       # how the archives this runner cannot execute are still verified.
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27"
           check-latest: true
