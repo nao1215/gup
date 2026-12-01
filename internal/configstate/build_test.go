@@ -80,3 +80,13 @@ func TestMergePackagesKeepsSavedBuildAndAddsNone(t *testing.T) {
 		t.Errorf("update's channel save must not add build flags, got %v", tags)
 	}
 }
+
+func TestMergePackagesKeepsBuildAcrossRename(t *testing.T) {
+	t.Parallel()
+	saved := []goutil.Package{buildPkg(t, goutil.UpdateChannelLatest, buildTestTag)}
+	renamed := goutil.Package{Name: "newtool", ImportPath: "example.net/newtool", Version: &goutil.Version{Current: testVer100}, UpdateChannel: goutil.UpdateChannelLatest}
+	got := MergePackages(saved, []goutil.Package{renamed}, nil, map[string]string{testToolName: "newtool"})
+	if diff := cmp.Diff([]string{buildTestTag}, tagsOf(got)); diff != "" {
+		t.Errorf("a rename that changes name and import path must keep the saved build entry (-want +got):\n%s", diff)
+	}
+}

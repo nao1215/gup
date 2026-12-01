@@ -366,6 +366,10 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 				} else {
 					installedViaRetry = true
 					p = newPkg
+					// The renamed module is the same tool, so it gets the same
+					// recorded flags, with the same fallback and warning.
+					p.Inherited = p.Inherited.ForImportPath(p.ImportPath)
+					ctx = goutil.WithInheritedBuild(ctx, p)
 					if retryErr := installWithSelectedVersion(deps, ctx, p.ImportPath, channel); retryErr != nil {
 						updateErr = fmt.Errorf("%s: %w", originalName, retryErr)
 					} else {

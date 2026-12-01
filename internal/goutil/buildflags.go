@@ -116,8 +116,8 @@ var buildTagRegex = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
 // newInheritedBuild returns the inheritable flags recorded in a binary's build
 // settings. It returns nil when there are none or when GOOS or GOARCH is
 // missing, since the target is needed to tell whether the flags still apply.
-// importPath ties the flags to the binary they were read from, so a renamed
-// module never gets them. A recorded value outside what gup carries over is
+// importPath ties the flags to the binary they were read from; when update
+// follows a module rename it moves them with ForImportPath. A recorded value outside what gup carries over is
 // skipped, not an error: the binary is not wrong to have it.
 func newInheritedBuild(importPath string, settings []debug.BuildSetting) *InheritedBuild {
 	b := &InheritedBuild{importPath: importPath}
@@ -147,6 +147,18 @@ func newInheritedBuild(importPath string, settings []debug.BuildSetting) *Inheri
 		return nil
 	}
 	return b
+}
+
+// ForImportPath returns a copy of b for importPath. update uses it when it
+// follows a module rename, so the renamed tool is built with the same flags
+// (and warned about if they no longer build). It returns nil for a nil b.
+func (b *InheritedBuild) ForImportPath(importPath string) *InheritedBuild {
+	if b == nil {
+		return nil
+	}
+	c := *b
+	c.importPath = importPath
+	return &c
 }
 
 // NewInheritedBuildFromConfig returns the flags in a gup.json "build" entry

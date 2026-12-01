@@ -130,7 +130,8 @@ recorded one for every binary, and an empty value removes it:
 binary records what it was built with, so the next update follows it.
 
 A binary built for another `GOOS` or `GOARCH` is rebuilt for this machine
-without its flags.
+without its flags. When `update` follows a module that moved to a new path,
+the renamed tool keeps the flags.
 
 `import` installs with the `build` entry of each tool in `gup.json`, under the
 same rules: `GOFLAGS` on the importing machine wins, and a tool that does not

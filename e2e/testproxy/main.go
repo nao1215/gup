@@ -46,6 +46,11 @@ type modVersion struct {
 	// "go install" of this version fails with the real "go.mod file ... contains
 	// one or more replace directives" error.
 	replace bool
+	// declares, when set, is the module path this version's go.mod declares
+	// instead of module, reproducing a module that moved to a new path: go
+	// reports "module declares its path as: <declares> but was required as:
+	// <module>", which is what makes gup follow the rename.
+	declares string
 	// extra holds more files for the package directory, keyed by file name. The
 	// build-flag fixtures use it for files guarded by build tags (#579).
 	extra map[string]string
@@ -80,6 +85,9 @@ func goModWithReplace(module string) string {
 func moduleGoMod(v modVersion) string {
 	if v.replace {
 		return goModWithReplace(v.module)
+	}
+	if v.declares != "" {
+		return goMod(v.declares)
 	}
 	return goMod(v.module)
 }
@@ -165,6 +173,11 @@ func fixtures() ([]modVersion, []branchRef, map[string][]string, map[string]stri
 		// still succeed, as it does today without the tag.
 		{module: "gup.test/droppedtag", version: "v1.0.0", mainGo: taggedMain("", "droppedtag v1.0.0"), extra: tagFiles("legacy")},
 		{module: "gup.test/droppedtag", version: "v1.1.0", mainGo: taggedMain("//go:build !legacy\n\n", "droppedtag v1.1.0")},
+		// oldtagtool v1.1.0 declares the module path gup.test/newtagtool, so
+		// update follows the rename and must carry the recorded tags along.
+		{module: "gup.test/oldtagtool", version: "v1.0.0", mainGo: taggedMain("", "oldtagtool v1.0.0"), extra: tagFiles("lab")},
+		{module: "gup.test/oldtagtool", version: "v1.1.0", mainGo: taggedMain("", "newtagtool v1.1.0"), extra: tagFiles("lab"), declares: "gup.test/newtagtool"},
+		{module: "gup.test/newtagtool", version: "v1.1.0", mainGo: taggedMain("", "newtagtool v1.1.0"), extra: tagFiles("lab")},
 	}
 	branches := []branchRef{
 		{"gup.test/maintool", "main", "v0.0.0-20240101000000-00000000000a"},
@@ -184,6 +197,8 @@ func fixtures() ([]modVersion, []branchRef, map[string][]string, map[string]stri
 		"gup.test/moved":       {"v1.0.0", "v1.1.0"},
 		"gup.test/replaced":    {"v1.0.0", "v1.1.0"},
 		"gup.test/droppedtag":  {"v1.0.0", "v1.1.0"},
+		"gup.test/newtagtool":  {"v1.1.0"},
+		"gup.test/oldtagtool":  {"v1.0.0", "v1.1.0"},
 		"gup.test/tagtool2":    {"v1.0.0", "v1.1.0"},
 		"gup.test/tagtool":     {"v1.0.0", "v1.1.0"},
 	}
@@ -200,6 +215,8 @@ func fixtures() ([]modVersion, []branchRef, map[string][]string, map[string]stri
 		"gup.test/moved":       "v1.1.0",
 		"gup.test/replaced":    "v1.1.0",
 		"gup.test/droppedtag":  "v1.1.0",
+		"gup.test/newtagtool":  "v1.1.0",
+		"gup.test/oldtagtool":  "v1.1.0",
 		"gup.test/tagtool2":    "v1.1.0",
 		"gup.test/tagtool":     "v1.1.0",
 	}
