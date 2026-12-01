@@ -73,24 +73,23 @@ go test -run '^$' -fuzz '^FuzzParseConf$' -fuzztime 1m ./internal/config
 
 ## Mutation testing
 
-[gremlins](https://github.com/go-gremlins/gremlins) rewrites one expression at
-a time and checks that some test fails. `.github/workflows/mutation.yml` mutates
-the lines a pull request changes and the whole module every week; the report is
-uploaded as the `mutation-report` artifact.
+[gomagi](https://github.com/nao1215/gomagi) rewrites one expression at a time
+and checks that some test fails. `.github/workflows/mutation.yml` mutates the
+whole module on every pull request that changes Go code and every week; the
+report is uploaded as the `mutation-report` artifact.
 
 ```shell
-gremlins unleash --workers 2 --timeout-coefficient 10 .
+go install github.com/nao1215/gomagi/cmd/gomagi@latest
+gomagi run --workers 4 ./...
 ```
 
-Run it from a clean checkout: gremlins mutates every Go file under the
-directory, including the copies `go-licenses` leaves in the ignored
-`third_party_licenses/`.
-
-Baseline, measured on 2026-11-19 with gremlins v0.6.0 over the whole module:
-800 killed, 77 lived, 222 not covered, 4 timed out. Test efficacy, killed /
-(killed + lived), is 91.22%; mutator coverage is 79.80%. Lived mutants include
-equivalent ones, so the score is tracked against this baseline rather than held
-to 100%.
+Measured on 2026-12-01 with gomagi over the whole module, in 66 seconds with
+four workers: 841 killed, 120 lived, 117 not covered, 9 timed out. The score,
+killed / (killed + lived), is 87.51%; mutant coverage is 89.24%. gomagi applies
+eleven kinds of mutant where gremlins v0.6.0 applied five by default, so the
+score is lower than the 91.22% gremlins measured on 2026-11-19 without the
+tests getting weaker. Lived mutants include equivalent ones, so the score is
+tracked against this baseline rather than held to 100%.
 
 ## Benchmarks
 

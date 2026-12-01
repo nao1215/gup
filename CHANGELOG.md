@@ -2,6 +2,8 @@
 
 ### Changed
 
+* Mutation testing runs gomagi instead of gremlins, over the whole module on every pull request that changes Go code instead of only the changed lines; the run takes about a minute.
+
 * CI uses atago v0.26.3 (through setup-atago v0.1.5) for the end-to-end tests and himorime v0.6.1 (through setup-himorime v0.2.1, which comments on pull requests) for the benchmarks. Mutation testing caps each mutant at 4 GiB of memory, so a mutant that allocates without bound fails as killed instead of taking the runner down.
 
 ## [v1.10.5](https://github.com/nao1215/gup/compare/v1.10.4...v1.10.5) (2026-11-19)
