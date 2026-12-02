@@ -52,7 +52,7 @@ scenarios:
     steps:
       # A junk file in $GOBIN exists but has no readable Go build info.
       - fixture:
-          file: gobin/junk
+          path: gobin/junk
           content: "not a go binary"
       - run:
           command: gup check junk

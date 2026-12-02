@@ -61,7 +61,7 @@ scenarios:
       # gup locks a directory only once it exists, so $GOBIN is materialized
       # first. gup skips dot-prefixed entries, so the placeholder is invisible.
       - fixture: &empty_gobin
-          file: aaa-gobin/.keep
+          path: aaa-gobin/.keep
           content: "placeholder so $GOBIN exists"
       - run:
           command: gup remove no-such-tool
@@ -87,7 +87,7 @@ scenarios:
     steps:
       - fixture: *empty_gobin
       - fixture:
-          file: aaa-gobin/.gup.lock
+          path: aaa-gobin/.gup.lock
           content: |
             {"pid":1,"host":"some-other-machine","command":"update","acquired":"2026-01-01T00:00:00Z"}
       - run:
@@ -303,7 +303,7 @@ scenarios:
       GUP_LOCK_WAIT: "200ms"
     steps:
       - fixture:
-          file: gobin/.keep
+          path: gobin/.keep
           content: "placeholder so $GOBIN exists"
       - run:
           command: gup remove --force .gup.lock
@@ -357,7 +357,7 @@ scenarios:
           timeout: 20s
     steps:
       - fixture:
-          file: shared/gup.json
+          path: shared/gup.json
           content: |
             {"schema_version": 1, "packages": []}
       - run:
@@ -382,7 +382,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: gobin/.gup.lock
+          path: gobin/.gup.lock
           content: "{this is not json"
       - run:
           command: gup remove no-such-tool
@@ -430,7 +430,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: gobin/.keep
+          path: gobin/.keep
           content: "placeholder so $GOBIN exists"
       - run:
           command: gup remove no-such-tool
@@ -470,11 +470,11 @@ scenarios:
           timeout: 20s
     steps:
       - fixture:
-          file: real/gup.json
+          path: real/gup.json
           content: |
             {"schema_version": 1, "packages": []}
       - fixture:
-          file: link/gup.json
+          path: link/gup.json
           symlink: "${workdir}/real/gup.json"
       # A lock on the file the link points at, held by a live process. Reaching
       # it through the link must contend with it.
@@ -510,14 +510,14 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: precious.txt
+          path: precious.txt
           content: "the file the lock path points at"
       - fixture:
-          file: shared/gup.json
+          path: shared/gup.json
           content: |
             {"schema_version": 1, "packages": []}
       - fixture:
-          file: shared/gup.json.lock
+          path: shared/gup.json.lock
           symlink: "${workdir}/precious.txt"
       - run:
           command: gup export --file ${workdir}/shared/gup.json
@@ -552,11 +552,11 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: shared/gup.json
+          path: shared/gup.json
           content: |
             {"schema_version": 1, "packages": []}
       - fixture:
-          file: shared/precious.txt
+          path: shared/precious.txt
           content: "the file the lock path is a second name for"
       - run:
           command: hardlinker -target ${workdir}/shared/precious.txt -link ${workdir}/shared/gup.json.lock
@@ -579,7 +579,7 @@ scenarios:
       - assert:
           file:
             path: shared/precious.txt
-            equals: "the file the lock path is a second name for"
+            equals_bytes: "the file the lock path is a second name for"
       # Said again from the other direction, because "byte for byte" is the claim
       # and these are the bytes that would be there if it were false: the owner
       # record, and anything the export itself would have written.
@@ -595,13 +595,13 @@ scenarios:
       - assert:
           file:
             path: shared/gup.json
-            equals: |
+            equals_bytes: |
               {"schema_version": 1, "packages": []}
       # And with a lock path that is gup's own file, the same command works and
       # the lock behaves exactly as it does everywhere else: taken, released, and
       # left behind empty.
       - fixture:
-          file: clean/gup.json
+          path: clean/gup.json
           content: |
             {"schema_version": 1, "packages": []}
       - run:
@@ -637,7 +637,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: shared/gup.json
+          path: shared/gup.json
           content: |
             {"schema_version": 1, "packages": []}
       - run:
@@ -660,12 +660,12 @@ scenarios:
       - assert:
           file:
             path: shared/gup.json
-            equals: |
+            equals_bytes: |
               {"schema_version": 1, "packages": []}
       - assert:
           file:
             path: shared/also-gup.json
-            equals: |
+            equals_bytes: |
               {"schema_version": 1, "packages": []}
       # The other name is refused the same way: neither is the one true name.
       - run:
@@ -698,7 +698,7 @@ scenarios:
           timeout: 20s
     steps:
       - fixture:
-          file: shared/gup.json
+          path: shared/gup.json
           content: |
             {"schema_version": 1, "packages": []}
       - run:
@@ -722,10 +722,10 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: gobin/.keep
+          path: gobin/.keep
           content: "placeholder so $GOBIN exists"
       - fixture:
-          file: gobin/precious
+          path: gobin/precious
           content: "a tool the user installed"
       - run:
           command: hardlinker -target ${workdir}/gobin/precious -link ${workdir}/gobin/.gup.lock
@@ -745,7 +745,7 @@ scenarios:
       - assert:
           file:
             path: gobin/precious
-            equals: "a tool the user installed"
+            equals_bytes: "a tool the user installed"
       - assert:
           file:
             path: gobin/precious
@@ -765,10 +765,10 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: old-gobin/.keep
+          path: old-gobin/.keep
           content: "placeholder so BEFORE_PATH exists"
       - fixture:
-          file: alias
+          path: alias
           symlink: "${workdir}/old-gobin"
       - run:
           command: gup migrate ${workdir}/old-gobin ${workdir}/alias
@@ -812,10 +812,10 @@ scenarios:
           timeout: 20s
     steps:
       - fixture:
-          file: old-gobin/.keep
+          path: old-gobin/.keep
           content: "placeholder so BEFORE_PATH exists"
       - fixture:
-          file: new-gobin/.keep
+          path: new-gobin/.keep
           content: "placeholder so AFTER_PATH exists"
       - run:
           command: gup migrate ${workdir}/old-gobin ${workdir}/new-gobin

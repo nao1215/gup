@@ -117,7 +117,7 @@ scenarios:
       HOME: "${workdir}/home"
     steps:
       - fixture:
-          file: home/.keep
+          path: home/.keep
           content: ""
       - run:
           command: zsh -fc 'autoload -U compinit && compinit -u -D && eval "$(gup completion zsh)" && print -r -- ${_comps[gup]}'
@@ -138,7 +138,7 @@ scenarios:
       GOPATH: "${workdir}/gopath"
     steps:
       - fixture:
-          file: home/.zshrc
+          path: home/.zshrc
           content: "# user settings\n"
       - run:
           command: gup completion --install

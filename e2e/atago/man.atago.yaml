@@ -40,7 +40,7 @@ scenarios:
       # MANPATH points under a regular file, so MkdirAll for the man1 dir fails
       # and gup surfaces the "can not generate man-pages" error instead of panicking.
       - fixture:
-          file: blocker
+          path: blocker
           content: "not a directory"
       - run:
           command: gup man

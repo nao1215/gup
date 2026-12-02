@@ -33,7 +33,7 @@ scenarios:
           # directory on every OS, while `mkdir -p` needs a POSIX shell the
           # Windows leg does not have. gup skips dot-prefixed $GOBIN entries, so
           # the placeholder does not make the directory look non-empty.
-          file: gobin/.keep
+          path: gobin/.keep
           content: "placeholder so $GOBIN exists but holds no binaries"
       - run:
           command: gup update no-such-tool-xyz

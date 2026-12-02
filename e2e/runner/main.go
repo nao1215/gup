@@ -90,7 +90,7 @@ func run(args []string) (err error) {
 
 	if _, err := exec.LookPath("atago"); err != nil {
 		return fmt.Errorf("atago is not installed. Install it from https://github.com/nao1215/atago\n"+
-			"e2e: e.g. 'go install github.com/nao1215/atago@latest' (CI uses nao1215/setup-atago): %w", err)
+			"e2e: e.g. 'go install github.com/nao1215/atago@v0.31.0' (CI uses nao1215/setup-atago): %w", err)
 	}
 
 	// Anything the caller passed that is not a flag is an explicit target, so

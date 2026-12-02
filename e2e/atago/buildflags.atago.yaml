@@ -476,7 +476,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: home/.config/gup/gup.json
+          path: home/.config/gup/gup.json
           content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["netgo"]}}]}'
       - run:
           command: gup import
@@ -495,7 +495,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: home/.config/gup/gup.json
+          path: home/.config/gup/gup.json
           content: '{"schema_version":1,"packages":[{"name":"droppedtag","import_path":"gup.test/droppedtag","version":"v1.1.0","channel":"latest","build":{"tags":["legacy"]}}]}'
       - run:
           command: gup import
@@ -514,7 +514,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: home/.config/gup/gup.json
+          path: home/.config/gup/gup.json
           content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"ldflags":["-X","main.v=1"]}}]}'
       - run:
           command: gup import
@@ -562,7 +562,7 @@ scenarios:
       - run:
           command: go install -tags=lab gup.test/tagtool@v1.1.0
       - fixture:
-          file: home/.config/gup/gup.json
+          path: home/.config/gup/gup.json
           content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["lab"]}}]}'
       - run:
           command: gup pin tagtool v1.0.0
@@ -588,7 +588,7 @@ scenarios:
       - run:
           command: go install -tags=lab gup.test/tagtool@v1.0.0
       - fixture:
-          file: home/.config/gup/gup.json
+          path: home/.config/gup/gup.json
           content: '{"schema_version":1,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.1.0","channel":"latest","build":{"tags":["bindata"]}}]}'
       - run:
           command: gup update
