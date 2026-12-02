@@ -1,0 +1,173 @@
+# Package builds run `gup completion <shell>` and `gup man` to generate files,
+# and shell start-up files run `eval "$(gup completion <shell>)"`. Both happen
+# where gup has nothing to manage: no $HOME, no $GOBIN, no go command and no
+# network. These scenarios pin that the output is the script alone, that gup
+# writes nothing outside the given paths, and that the script loads in the
+# shell it is for.
+#
+# Run with: make e2e
+version: "1"
+
+suite:
+  name: gup in a package build and in shell start-up (offline)
+
+scenarios:
+  - name: completion and version work with no HOME, GOBIN, go command or network
+    env: &bare
+      HOME: "${workdir}/missing-home"
+      XDG_CONFIG_HOME: "${workdir}/missing-home/.config"
+      GOBIN: "${workdir}/missing-gobin"
+      GOPATH: "${workdir}/missing-gopath"
+      GOPROXY: "off"
+    steps:
+      - run: &nogo
+          shell: true
+          command: mkdir -p nogo && cp "$(command -v gup)" nogo/gup
+      - run:
+          shell: true
+          command: PATH="${workdir}/nogo" nogo/gup completion bash
+      - assert:
+          exit_code: 0
+          stdout:
+            matches: "\\A# bash completion V2 for gup"
+          stderr:
+            empty: true
+      - run:
+          shell: true
+          command: PATH="${workdir}/nogo" nogo/gup completion zsh
+      - assert:
+          exit_code: 0
+          stdout:
+            matches: "\\A#compdef gup"
+          stderr:
+            empty: true
+      - run:
+          shell: true
+          command: PATH="${workdir}/nogo" nogo/gup completion fish
+      - assert:
+          exit_code: 0
+          stdout:
+            matches: "\\A# fish completion for gup"
+          stderr:
+            empty: true
+      - run:
+          shell: true
+          command: PATH="${workdir}/nogo" nogo/gup version
+      - assert:
+          exit_code: 0
+          stdout:
+            matches: "\\Agup version \\S+"
+          stderr:
+            empty: true
+      # Nothing was created on the way: no HOME, no config, no GOBIN.
+      - assert:
+          file:
+            path: missing-home
+            exists: false
+      - assert:
+          file:
+            path: missing-gobin
+            exists: false
+      - assert:
+          file:
+            path: missing-gopath
+            exists: false
+
+  - name: man writes only under MANPATH with no HOME, GOBIN, go command or network
+    env:
+      <<: *bare
+      MANPATH: "${workdir}/man"
+    steps:
+      - run: *nogo
+      - run:
+          shell: true
+          command: PATH="${workdir}/nogo" nogo/gup man
+      - assert:
+          exit_code: 0
+          file:
+            path: man/man1/gup.1.gz
+            exists: true
+      - assert:
+          file:
+            path: missing-home
+            exists: false
+      - assert:
+          file:
+            path: missing-gobin
+            exists: false
+
+  - name: eval of the bash completion registers gup in bash
+    env: *bare
+    steps:
+      - run:
+          command: bash --norc --noprofile -c 'eval "$(gup completion bash)" && complete -p gup'
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "-F __start_gup gup"
+          stderr:
+            empty: true
+
+  # zsh ships with macOS; the Linux runners do not install it.
+  - name: eval of the zsh completion registers gup in zsh
+    only:
+      os: darwin
+    env:
+      <<: *bare
+      HOME: "${workdir}/home"
+    steps:
+      - fixture:
+          file: home/.keep
+          content: ""
+      - run:
+          command: zsh -fc 'autoload -U compinit && compinit -u -D && eval "$(gup completion zsh)" && print -r -- ${_comps[gup]}'
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: _gup
+          stderr:
+            empty: true
+
+  - name: completion --install twice leaves one copy of each file and one .zshrc block
+    skip:
+      os: windows
+    env:
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOBIN: "${workdir}/gobin"
+      GOPATH: "${workdir}/gopath"
+    steps:
+      - fixture:
+          file: home/.zshrc
+          content: "# user settings\n"
+      - run:
+          command: gup completion --install
+      - assert:
+          exit_code: 0
+      - run:
+          command: gup completion --install
+      - assert:
+          exit_code: 0
+          file:
+            path: home/.zshrc
+            contains: "# user settings"
+            count: 1
+      - assert:
+          file:
+            path: home/.zshrc
+            contains: "fpath=("
+            count: 1
+      - assert:
+          dir:
+            path: home/.zsh/completion
+            count: 1
+            contains:
+              - _gup
+      - assert:
+          dir:
+            path: home/.local/share/bash-completion/completions
+            count: 1
+      - assert:
+          dir:
+            path: home/.config/fish/completions
+            count: 1

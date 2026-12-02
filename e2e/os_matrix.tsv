@@ -31,9 +31,12 @@ cookbook.atago.yaml	linux,darwin	Asserts $GOBIN file paths without the .exe suff
 localbuild.atago.yaml	linux,darwin	Asserts $GOBIN file paths and exact binary names without the .exe suffix.
 lock.atago.yaml	linux,darwin,windows	Runs everywhere; the scenarios needing POSIX signals or symlink creation carry their own skip and reason inside the spec.
 failures.atago.yaml	linux,darwin	Asserts $GOBIN file paths and exact binary names without the .exe suffix.
+
+exitcodes.atago.yaml	linux,darwin,windows
 list_remove.atago.yaml	linux,darwin	Asserts $GOBIN file paths without the .exe suffix.
 man.atago.yaml	linux,darwin	'gup man' is deliberately not registered on Windows, which has no man(1); the command under test does not exist there.
 migrate_export_import.atago.yaml	linux,darwin	Asserts $GOBIN file paths without the .exe suffix.
+packaging.atago.yaml	linux,darwin	Builds a go-less PATH and loads the completion with POSIX shells; the PowerShell completion is covered in completion.atago.yaml.
 pin.atago.yaml	linux,darwin	Asserts exact binary names in output and in gup.json entries; on Windows those carry the .exe suffix.
 renamed.atago.yaml	linux,darwin	Renames binaries with POSIX shell steps and asserts $GOBIN file paths without the .exe suffix.
 remove_interactive.atago.yaml	linux,darwin	Asserts $GOBIN file paths without the .exe suffix, and drives the confirmation prompt through a PTY.

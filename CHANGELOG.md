@@ -18,6 +18,10 @@
 
 * `gup list` on an empty `$GOBIN` now prints its notice (`no binaries are installed under $GOPATH/bin or $GOBIN`) on stderr as a warning instead of on stdout, whether or not stdout is a terminal. stdout holds the list and nothing else, so a script that reads binary names from `gup list` gets no lines instead of the notice. The exit code is still 0. `gup list --json` is unchanged and prints `[]`.
 
+### Changed
+
+* More end-to-end tests: `gup completion`, `gup version` and `gup man` with no `$HOME`, `$GOBIN`, go command or network, which is how package builds run them; loading the completion with `eval` in bash (and zsh on macOS); `gup completion --install` run twice; `GOFLAGS` and the CPU level variable set for one `gup update` reaching `go install`; and exit codes of `update`, `check`, `version` and `import` checked on Windows too. A unit test fixes the release archive and checksum file names, and the artifact smoke check now fails an archive that is not named `gup_<version>_<os>_<arch>.<ext>` or is missing from `checksums.txt`.
+
 ## [v1.11.0](https://github.com/nao1215/gup/compare/v1.10.5...v1.11.0) (2026-12-02)
 
 ### Added

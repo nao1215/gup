@@ -1,0 +1,108 @@
+# Scripts that run gup on a schedule (PowerShell, cmd and POSIX shells alike)
+# judge it by the exit code alone. These scenarios check only exit codes and
+# OS-independent fields such as import_path, never a file name in $GOBIN, so
+# they run unchanged on Windows, where every binary is name.exe.
+#
+# Run with: make e2e
+version: "1"
+
+suite:
+  name: gup exit codes on every OS (offline)
+
+scenarios:
+  - name: update exits 0 when every binary updates
+    env: &iso
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOBIN: "${workdir}/gobin"
+      GOPATH: "${workdir}/gopath"
+    steps:
+      - run: &outdated
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup update
+          stdin: ""
+      - assert:
+          exit_code: 0
+      - run:
+          command: gup list --json
+      - assert:
+          stdout:
+            json:
+              - { path: "$[0].import_path", equals: gup.test/outdated }
+              - { path: "$[0].current_version", equals: v1.1.0 }
+
+  - name: update exits 1 when one binary fails to update
+    env: *iso
+    steps:
+      - run: *outdated
+      - run:
+          command: go install gup.test/replaced@v1.0.0
+      - run:
+          command: gup update
+          stdin: ""
+      - assert:
+          exit_code: 1
+          stderr:
+            contains: gup.test/replaced
+
+  - name: check exits 0 while an update is pending
+    env: *iso
+    steps:
+      - run: *outdated
+      - run:
+          command: gup check
+      - assert:
+          exit_code: 0
+
+  - name: check and update exit 0 on an empty GOBIN
+    env: *iso
+    steps:
+      - run:
+          command: gup check
+      - assert:
+          exit_code: 0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+
+  - name: version prints a parseable version and exits 0
+    env: *iso
+    steps:
+      - run:
+          command: gup version
+      - assert:
+          exit_code: 0
+          stdout:
+            matches: "gup\\s+version\\s+v?\\S+"
+
+  - name: import --file exits 0 and installs the listed tool
+    env: *iso
+    steps:
+      - fixture:
+          file: gup.json
+          content: |
+            {"schema_version":1,"packages":[{"name":"uptodate","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"}]}
+      - run:
+          command: gup import --file "${workdir}/gup.json"
+      - assert:
+          exit_code: 0
+      - run:
+          command: gup list --json
+      - assert:
+          stdout:
+            json:
+              - { path: "$[0].import_path", equals: gup.test/uptodate }
+
+  - name: import --file exits 1 when an entry cannot be installed
+    env: *iso
+    steps:
+      - fixture:
+          file: gup.json
+          content: |
+            {"schema_version":1,"packages":[{"name":"replaced","import_path":"gup.test/replaced","version":"v1.1.0","channel":"latest"}]}
+      - run:
+          command: gup import --file "${workdir}/gup.json"
+      - assert:
+          exit_code: 1

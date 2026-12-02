@@ -110,9 +110,19 @@ for os in "${SUPPORTED_OS[@]}"; do
 		[ "$os" = "windows" ] && ext="zip"
 		archive="$(artifact_for "$os" "$arch" "$ext")"
 		[ -n "$archive" ] || fail "no ${os}/${arch} archive (*_${os}_${arch}.${ext}) in $DIST"
+		# Installers build the download URL from this exact shape:
+		# gup_<version without v>_<os>_<arch>.<ext>, listed in checksums.txt.
+		name="$(basename "$archive")"
+		[[ "$name" =~ ^gup_[0-9]+\.[0-9]+\.[0-9]+[^_/]*_${os}_${arch}\.${ext//./\\.}$ ]] ||
+			fail "archive name $name is not gup_<version>_${os}_${arch}.${ext}"
+		if [ -f "$DIST/checksums.txt" ]; then
+			grep -Eq "^[0-9a-f]{64}  ${name}$" "$DIST/checksums.txt" ||
+				fail "checksums.txt has no sha256 line for $name"
+		fi
 	done
 done
-checked "archive inventory: linux/darwin/windows x amd64/arm64"
+[ -f "$DIST/checksums.txt" ] || fail "no checksums.txt in $DIST"
+checked "archive inventory: linux/darwin/windows x amd64/arm64, named gup_<version>_<os>_<arch>, in checksums.txt"
 
 # An artifact for an architecture gup does not claim to support means the build
 # matrix went back to GoReleaser's defaults. 386 is the one that used to appear.

@@ -11,6 +11,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// goosWindows is the GOOS value whose archives are zip files.
+const goosWindows = "windows"
+
 // workflowDir holds the GitHub Actions workflows the tests below inspect.
 const workflowDir = ".github/workflows"
 
@@ -708,4 +711,87 @@ func releaseHasStep(job map[string]any, id string) bool {
 		}
 	}
 	return false
+}
+
+// Test_goreleaser_releaseAssetNames pins the file names of the release assets.
+// Package managers and install scripts download them by name, built from the
+// version, OS and architecture, and verify them against checksums.txt, so a
+// renamed archive or checksum file breaks every one of them at once, after the
+// release is already public.
+func Test_goreleaser_releaseAssetNames(t *testing.T) {
+	t.Parallel()
+	doc := readYAMLFile(t, ".goreleaser.yml")
+
+	if doc["project_name"] != "gup" {
+		t.Errorf("project_name = %v, want gup", doc["project_name"])
+	}
+
+	archives, ok := doc["archives"].([]any)
+	if !ok || len(archives) != 1 {
+		t.Fatalf("want exactly one archives entry in .goreleaser.yml, got %v", doc["archives"])
+	}
+	archive, ok := archives[0].(map[string]any)
+	if !ok {
+		t.Fatal("archives[0] is not a mapping in .goreleaser.yml")
+	}
+	const wantTemplate = "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+	if archive["name_template"] != wantTemplate {
+		t.Errorf("archives[0].name_template = %q, want %q", archive["name_template"], wantTemplate)
+	}
+	if got := stringSlice(archive["formats"]); !slices.Equal(got, []string{"tar.gz"}) {
+		t.Errorf("archives[0].formats = %v, want [tar.gz]", got)
+	}
+	overrides, ok := archive["format_overrides"].([]any)
+	if !ok || len(overrides) != 1 {
+		t.Fatalf("want exactly one format override (windows), got %v", archive["format_overrides"])
+	}
+	override, ok := overrides[0].(map[string]any)
+	if !ok || override["goos"] != goosWindows || !slices.Equal(stringSlice(override["formats"]), []string{"zip"}) {
+		t.Errorf("format_overrides[0] = %v, want windows -> [zip]", overrides[0])
+	}
+
+	checksum, ok := doc["checksum"].(map[string]any)
+	if !ok || checksum["name_template"] != "checksums.txt" {
+		t.Errorf("checksum.name_template = %v, want checksums.txt", doc["checksum"])
+	}
+
+	// Render the names the way GoReleaser does (the version has no leading
+	// "v"), and compare them with the full list a release publishes.
+	builds, ok := doc["builds"].([]any)
+	if !ok || len(builds) == 0 {
+		t.Fatal("builds section is missing in .goreleaser.yml")
+	}
+	build, ok := builds[0].(map[string]any)
+	if !ok {
+		t.Fatal("builds[0] is not a mapping in .goreleaser.yml")
+	}
+	goosList, goarchList := stringSlice(build["goos"]), stringSlice(build["goarch"])
+	got := make([]string, 0, len(goosList)*len(goarchList))
+	for _, goos := range goosList {
+		for _, goarch := range goarchList {
+			ext := ".tar.gz"
+			if goos == goosWindows {
+				ext = ".zip"
+			}
+			name := strings.NewReplacer(
+				"{{ .ProjectName }}", "gup",
+				"{{ .Version }}", "1.2.3",
+				"{{ .Os }}", goos,
+				"{{ .Arch }}", goarch,
+			).Replace(wantTemplate)
+			got = append(got, name+ext)
+		}
+	}
+	want := []string{
+		"gup_1.2.3_darwin_amd64.tar.gz",
+		"gup_1.2.3_darwin_arm64.tar.gz",
+		"gup_1.2.3_linux_amd64.tar.gz",
+		"gup_1.2.3_linux_arm64.tar.gz",
+		"gup_1.2.3_windows_amd64.zip",
+		"gup_1.2.3_windows_arm64.zip",
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("release archives = %v, want %v", got, want)
+	}
 }
