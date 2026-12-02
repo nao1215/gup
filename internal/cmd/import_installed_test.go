@@ -11,9 +11,12 @@ const testGalVersion = "v1.1.1"
 
 func Test_alreadyInstalled(t *testing.T) {
 	t.Parallel()
-	dir := filepath.Join("testdata", "check_success")
+	// Copy the fixture under the name this OS gives it (gal.exe on Windows),
+	// which is where alreadyInstalled looks for the entry "gal".
+	dir := t.TempDir()
+	helper_CopyFile(t, filepath.Join("testdata", "check_success", testBinGal), filepath.Join(dir, localBinaryName(testBinGal)))
 	const galPath = "github.com/nao1215/gal/cmd/gal"
-	_, _, spec, ok := goutil.InstalledBuild(filepath.Join(dir, testBinGal))
+	_, _, spec, ok := goutil.InstalledBuild(filepath.Join(dir, localBinaryName(testBinGal)))
 	if !ok {
 		t.Fatal("testdata gal is not readable")
 	}

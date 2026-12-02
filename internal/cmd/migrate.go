@@ -295,12 +295,13 @@ func migratePackages(pr *print.Printer, pkgs []goutil.Package, afterPath string,
 			return updateResult{pkg: p, skipped: true, skipReason: reason}
 		}
 
-		// The binary keeps its file name in AFTER_PATH, renamed or not.
-		targetName := p.Name
-		if targetName == "" {
-			targetName = binaryNameFromImportPath(p.ImportPath)
-		}
+		// A renamed binary keeps its file name in AFTER_PATH; any other gets
+		// the name `go install` writes.
 		userRenamed := isRenamedBinary(p.Name, p.ImportPath)
+		targetName := binaryNameFromImportPath(p.ImportPath)
+		if userRenamed {
+			targetName = p.Name
+		}
 		if !force && binaryExistsInDir(afterPath, targetName) {
 			return updateResult{pkg: p, skipped: true, skipReason: "already exists in AFTER_PATH (use --force to overwrite)"}
 		}
