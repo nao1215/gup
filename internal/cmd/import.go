@@ -164,7 +164,10 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 		// rules as update: GOFLAGS wins, and a build that fails with them is
 		// retried without them and reported by warnDroppedBuildFlags.
 		ctx = goutil.WithInheritedBuild(ctx, p)
-		if err := installByVersionCtx(ctx, p.ImportPath, ver); err != nil {
+		// The entry's name is the file to create, so a tool exported under a
+		// name of its own comes back under that name.
+		install := func(ctx context.Context) error { return installByVersionCtx(ctx, p.ImportPath, ver) }
+		if err := installAs(ctx, localBinaryName(p.Name), p.ImportPath, install); err != nil {
 			return updateResult{
 				updated: false,
 				pkg:     p,

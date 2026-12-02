@@ -95,9 +95,7 @@ func InstallWithContext(ctx context.Context, importPath, version string) error {
 	var stderr bytes.Buffer
 	cmd := goCommandContext(ctx, "install", fmt.Sprintf("%s@%s", importPath, version))
 	cmd.Stderr = &stderr
-	if toolchain != "" {
-		cmd.Env = append(os.Environ(), envGoToolchain+"="+toolchain)
-	}
+	cmd.Env = installEnv(ctx, cmd.Env, toolchain)
 
 	// Try the flags recorded in the binary being replaced first (#579). If
 	// there are none, or that build fails, the ordinary install below runs
@@ -152,4 +150,40 @@ func installContextError(importPath, version string, flags []string, ctxErr erro
 			importPath, installCommandLine(importPath, version, flags), ctxErr)
 	}
 	return fmt.Errorf("install of %s canceled: %w", importPath, ctxErr)
+}
+
+// installDirKey is the context key for the directory an install writes to.
+type installDirKey struct{}
+
+// WithInstallDir returns a copy of ctx asking the install functions to write
+// the binary into dir (GOBIN=dir for that one `go install`) instead of the
+// configured $GOBIN. update uses it to rebuild a binary whose file name differs
+// from the one `go install` would give it: the build goes to a scratch
+// directory, and the caller moves it over the renamed file.
+func WithInstallDir(ctx context.Context, dir string) context.Context {
+	return context.WithValue(ctx, installDirKey{}, dir)
+}
+
+// installEnv returns the environment for a `go install` run under ctx. base is
+// the command's environment so far; nil means gup's own, and is returned
+// unchanged when there is nothing to add.
+func installEnv(ctx context.Context, base []string, toolchain string) []string {
+	dir, ok := ctx.Value(installDirKey{}).(string)
+	if !ok {
+		dir = ""
+	}
+	if toolchain == "" && dir == "" {
+		return base
+	}
+	env := base
+	if env == nil {
+		env = os.Environ()
+	}
+	if toolchain != "" {
+		env = append(env, envGoToolchain+"="+toolchain)
+	}
+	if dir != "" {
+		env = append(env, keyGoBin+"="+dir)
+	}
+	return env
 }

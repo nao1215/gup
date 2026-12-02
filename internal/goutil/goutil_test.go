@@ -1418,3 +1418,16 @@ func TestRemoveTmpDirReportsInvalidRoot(t *testing.T) {
 		t.Fatalf("cleanup did not remove file: %v", err)
 	}
 }
+
+func Test_installEnv(t *testing.T) {
+	ctx := context.Background()
+	if got := installEnv(ctx, nil, ""); got != nil {
+		t.Errorf("installEnv() with nothing to add = %v, want nil", got)
+	}
+	base := []string{"A=1"}
+	got := installEnv(WithInstallDir(ctx, "/scratch"), base, "go1.30.0+auto")
+	want := []string{"A=1", envGoToolchain + "=go1.30.0+auto", keyGoBin + "=/scratch"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("installEnv() = %v, want %v", got, want)
+	}
+}

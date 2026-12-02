@@ -274,6 +274,9 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 
 	updater := func(ctx context.Context, p goutil.Package) updateResult {
 		originalName := p.Name
+		// A binary renamed after `go install` is rebuilt under the name it has,
+		// also when its module moved to a new path.
+		userRenamed := isRenamedBinary(originalName, p.ImportPath)
 		// Resolve the update channel up front so the skip/update decision is
 		// derived from the version the selected channel would install, not from
 		// @latest. Without this, a package tracked on @main/@master would
@@ -364,16 +367,29 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 		if p.ImportPath == "" {
 			updateErr = fmt.Errorf("%s is not installed by 'go install' (or permission incorrect)", p.Name)
 		} else {
-			if err := installWithSelectedVersion(deps, ctx, p.ImportPath, channel); err != nil {
+			install := func(ctx context.Context, importPath string) error {
+				name := binaryNameFromImportPath(importPath)
+				if userRenamed {
+					name = originalName
+				}
+				return installAs(ctx, name, importPath, func(ctx context.Context) error {
+					return installWithSelectedVersion(deps, ctx, importPath, channel)
+				})
+			}
+			if err := install(ctx, p.ImportPath); err != nil {
 				newPkg, changed := resolveModulePathChange(p, err)
 				if !changed {
 					updateErr = fmt.Errorf("%s: %w", p.Name, err)
 				} else {
 					installedViaRetry = true
 					ctx, p = followRename(ctx, newPkg)
-					if retryErr := installWithSelectedVersion(deps, ctx, p.ImportPath, channel); retryErr != nil {
+					switch retryErr := install(ctx, p.ImportPath); {
+					case retryErr != nil:
 						updateErr = fmt.Errorf("%s: %w", originalName, retryErr)
-					} else {
+					case userRenamed:
+						// Rebuilt in place under the user's name; nothing to remove.
+						p.UpdateChannel = channel
+					default:
 						newName := binaryNameFromImportPath(p.ImportPath)
 						if err := removeOldBinaryIfRenamed(originalName, newName); err != nil {
 							updateErr = fmt.Errorf("%s: %w", originalName, err)
@@ -565,7 +581,8 @@ func updatePinned(deps dependencies, ctx context.Context, p goutil.Package, igno
 		}
 	}
 
-	if err := deps.installByVersion(ctx, p.ImportPath, pinnedVer); err != nil {
+	install := func(ctx context.Context) error { return deps.installByVersion(ctx, p.ImportPath, pinnedVer) }
+	if err := installAs(ctx, p.Name, p.ImportPath, install); err != nil {
 		return updateResult{
 			updated: false,
 			pkg:     p,
@@ -672,8 +689,14 @@ func binaryNameFromImportPath(importPath string) string {
 	return binaryNameFromImportPathWith(importPath, runtime.GOOS, os.Getenv("GOEXE"))
 }
 
+// binaryNameFromImportPathWith returns the file name `go install importPath`
+// writes, following the go command's rule: the last path element, or the one
+// before it when the last is a major version suffix such as "v2".
 func binaryNameFromImportPathWith(importPath, goos, goExe string) string {
 	binName := filepath.Base(importPath)
+	if binName != importPath && isMajorVersionElement(binName) {
+		binName = filepath.Base(filepath.Dir(importPath))
+	}
 	if goos == goosWindows {
 		goExe = strings.TrimSpace(goExe)
 		if goExe == "" {
@@ -684,6 +707,20 @@ func binaryNameFromImportPathWith(importPath, goos, goExe string) string {
 		}
 	}
 	return binName
+}
+
+// isMajorVersionElement reports whether elem is a major version suffix ("v2",
+// "v10") that the go command skips when it names a binary.
+func isMajorVersionElement(elem string) bool {
+	if len(elem) < 2 || elem[0] != 'v' || elem[1] == '0' || elem == "v1" {
+		return false
+	}
+	for _, c := range elem[1:] {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // completePathBinaries completes the names of the binaries installed under the
