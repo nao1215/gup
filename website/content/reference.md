@@ -141,11 +141,14 @@ without them, with the warning below. `update` reads the binary, not
 
 `import` skips an entry whose binary is already in `$GOBIN` under the entry's
 `name`, from the same import path, at the recorded version, with the same
-`build` flags, built for the `GOOS`/`GOARCH` this import builds for, and prints `skip <name>: already installed at <version>`. An
+`build` flags, built for the `GOOS`, `GOARCH` and CPU level (`GOAMD64` and the like) this
+import builds for, and prints `skip <name>: already installed at <version>`. An
 entry recorded as `latest` or as a branch is always installed, and so is one
 whose binary differs in any of those. Each entry is installed under its
-`name`, so a tool you renamed comes back with that name. A `GOFLAGS` set for
-the import does not make a matching binary count as different.
+`name`, so a tool you renamed comes back with that name, and a file in which
+two entries would install to the same file is rejected before anything is
+installed. A `GOFLAGS` set for the import does not make a matching binary
+count as different.
 
 If the new version does not build with the flags, gup installs it
 without them, exits `0`, and prints one warning to stderr naming the binary
