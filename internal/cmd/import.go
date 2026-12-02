@@ -129,6 +129,11 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 	if gobinErr != nil {
 		installedDir = ""
 	}
+	// A binary built for another target is never "already installed" here.
+	target := buildTarget{}
+	if goos, goarch, err := goutil.InstallTarget(context.Background()); err == nil {
+		target = buildTarget{goos: goos, goarch: goarch}
+	}
 
 	if dryRun {
 		if err := dryRunManager.StartDryRunMode(); err != nil {
@@ -168,7 +173,7 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 		}
 		p.Version.Current = ver
 
-		if alreadyInstalled(installedDir, p, ver) {
+		if alreadyInstalled(installedDir, target, p, ver) {
 			return updateResult{pkg: p, skipped: true, skipReason: "already installed at " + ver}
 		}
 
@@ -207,20 +212,30 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 	return result
 }
 
-// alreadyInstalled reports whether dir holds the binary for entry p, built from
-// the same import path at version ver with the same build flags, so installing
-// it again would change nothing. A version that is not a fixed release or
-// pseudo-version ("latest", a branch) is never treated as installed.
-func alreadyInstalled(dir string, p goutil.Package, ver string) bool {
-	if dir == "" || !semver.IsValid(ver) {
+// buildTarget is the GOOS/GOARCH pair `go install` builds for.
+type buildTarget struct {
+	goos, goarch string
+}
+
+// alreadyInstalled reports whether dir holds the binary for entry p, built for
+// target from the same import path at version ver with the same build flags,
+// so installing it again would change nothing. A version that is not a fixed
+// release or pseudo-version ("latest", a branch) is never treated as installed,
+// nor is anything when the target is unknown.
+func alreadyInstalled(dir string, target buildTarget, p goutil.Package, ver string) bool {
+	if dir == "" || target.goos == "" || !semver.IsValid(ver) {
 		return false
 	}
 	name := localBinaryName(p.Name)
 	if !isSafeBinaryName(name) {
 		return false
 	}
-	importPath, version, spec, ok := goutil.InstalledBuild(filepath.Join(dir, name))
-	return ok && importPath == p.ImportPath && version == ver && spec.Equal(p.Inherited.Spec())
+	got, ok := goutil.InstalledBuild(filepath.Join(dir, name))
+	return ok &&
+		got.ImportPath == p.ImportPath &&
+		got.Version == ver &&
+		got.GOOS == target.goos && got.GOARCH == target.goarch &&
+		got.Spec.Equal(p.Inherited.Spec())
 }
 
 func versionFromConfig(pkg goutil.Package) (string, error) {

@@ -141,7 +141,7 @@ without them, with the warning below. `update` reads the binary, not
 
 `import` skips an entry whose binary is already in `$GOBIN` under the entry's
 `name`, from the same import path, at the recorded version, with the same
-`build` flags, and prints `skip <name>: already installed at <version>`. An
+`build` flags, built for the `GOOS`/`GOARCH` this import builds for, and prints `skip <name>: already installed at <version>`. An
 entry recorded as `latest` or as a branch is always installed, and so is one
 whose binary differs in any of those. Each entry is installed under its
 `name`, so a tool you renamed comes back with that name. A `GOFLAGS` set for

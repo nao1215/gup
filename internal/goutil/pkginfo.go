@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"debug/buildinfo"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go/build"
@@ -117,15 +118,54 @@ func shouldManageBinary(importPath, mainModulePath string) bool {
 	return isModuleBinary(mainModulePath)
 }
 
-// InstalledBuild reads the Go binary at path and returns the import path and
-// module version it records, with the build flags gup would carry over from it.
-// ok is false when path is not a readable Go binary.
-func InstalledBuild(path string) (importPath, version string, spec BuildSpec, ok bool) {
+// Installed is what a Go binary records about how it was built.
+type Installed struct {
+	// ImportPath and Version are the package path and main module version.
+	ImportPath string
+	Version    string
+	// GOOS and GOARCH are the target it was built for.
+	GOOS   string
+	GOARCH string
+	// Spec holds the build flags gup would carry over from it.
+	Spec BuildSpec
+}
+
+// InstalledBuild reads the Go binary at path. ok is false when path is not a
+// readable Go binary.
+func InstalledBuild(path string) (Installed, bool) {
 	info, err := buildinfo.ReadFile(path)
 	if err != nil {
-		return "", "", BuildSpec{}, false
+		return Installed{}, false
 	}
-	return info.Path, info.Main.Version, newInheritedBuild(info.Path, info.Settings).Spec(), true
+	got := Installed{
+		ImportPath: info.Path,
+		Version:    info.Main.Version,
+		// newInheritedBuild returns nil when there are no flags to carry.
+		Spec: newInheritedBuild(info.Path, info.Settings).Spec(),
+	}
+	for _, setting := range info.Settings {
+		switch setting.Key {
+		case "GOOS":
+			got.GOOS = setting.Value
+		case "GOARCH":
+			got.GOARCH = setting.Value
+		}
+	}
+	return got, true
+}
+
+// InstallTarget returns the GOOS and GOARCH `go install` builds for in gup's
+// environment, which GOOS and GOARCH variables or `go env -w` may change.
+func InstallTarget(ctx context.Context) (goos, goarch string, err error) {
+	out, err := goCommandContext(ctx, "env", "-json", "GOOS", "GOARCH").Output()
+	if err != nil {
+		return "", "", fmt.Errorf("can't read the build target from go env: %w", err)
+	}
+	var cur goEnvForInherit
+	if err := json.Unmarshal(out, &cur); err != nil {
+		return "", "", fmt.Errorf("can't parse go env output: %w", err)
+	}
+	return cur.GOOS, cur.GOARCH, nil
 }
 
 // UnmanagedReason explains why gup leaves the binary at path alone, for a

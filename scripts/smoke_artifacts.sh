@@ -116,7 +116,7 @@ for os in "${SUPPORTED_OS[@]}"; do
 		[[ "$name" =~ ^gup_[0-9]+\.[0-9]+\.[0-9]+[^_/]*_${os}_${arch}\.${ext//./\\.}$ ]] ||
 			fail "archive name $name is not gup_<version>_${os}_${arch}.${ext}"
 		if [ -f "$DIST/checksums.txt" ]; then
-			grep -Eq "^[0-9a-f]{64}  ${name}$" "$DIST/checksums.txt" ||
+			awk -v want="$name" 'length($1) == 64 && $1 ~ /^[0-9a-f]+$/ && $2 == want && NF == 2 { found = 1 } END { exit !found }' "$DIST/checksums.txt" ||
 				fail "checksums.txt has no sha256 line for $name"
 		fi
 	done

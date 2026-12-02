@@ -12,7 +12,7 @@
 
 ### Changed
 
-* `gup import` skips an entry whose binary is already in `$GOBIN` under the entry's name, from the same import path, at the recorded version and with the same `build` flags, and prints `skip <name>: already installed at <version>`. Running `import` again on a machine that already has the tools used to rebuild every one of them. Entries recorded as `latest` or as a branch are installed as before.
+* `gup import` skips an entry whose binary is already in `$GOBIN` under the entry's name, from the same import path, at the recorded version, with the same `build` flags and for the same `GOOS`/`GOARCH`, and prints `skip <name>: already installed at <version>`. Running `import` again on a machine that already has the tools used to rebuild every one of them. Entries recorded as `latest` or as a branch are installed as before.
 
 * When some binaries fail in a run of `gup update`, `check`, `import` or `migrate` over more than one, the last line on stderr names them: `gup:ERROR: 2 of 14 failed: tool-a, tool-b`. Before, each error appeared once among the progress lines and only `--quiet` printed a count, so finding the failed tools in a long run meant searching the output. The line is printed with `--quiet` and `--json` as well, and the exit code is unchanged.
 

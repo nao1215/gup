@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/nao1215/gup/internal/lockfile"
 )
 
 func Test_binaryNameFromImportPathWith_majorVersionSuffix(t *testing.T) {
@@ -174,5 +176,16 @@ func Test_installAs_rejectsUnsafeName(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("installAs() accepted an unsafe name")
+	}
+}
+
+func Test_installAs_rejectsLockFileName(t *testing.T) {
+	t.Setenv("GOBIN", t.TempDir())
+	err := installAs(context.Background(), lockfile.DirLockName, "example.com/tool", func(context.Context) error {
+		t.Fatal("install ran for the lock file name")
+		return nil
+	})
+	if err == nil {
+		t.Fatal("installAs() accepted the lock file name")
 	}
 }

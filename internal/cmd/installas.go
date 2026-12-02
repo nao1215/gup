@@ -11,6 +11,7 @@ import (
 
 	"github.com/nao1215/gup/internal/binname"
 	"github.com/nao1215/gup/internal/goutil"
+	"github.com/nao1215/gup/internal/lockfile"
 )
 
 // renamedInstallDirPattern names the scratch directory a renamed binary is
@@ -40,6 +41,9 @@ func installAs(ctx context.Context, name, importPath string, install func(contex
 	}
 	if !isSafeBinaryName(name) {
 		return fmt.Errorf("refusing to install to unsafe binary name %q", name)
+	}
+	if lockfile.IsReservedName(name) {
+		return fmt.Errorf("refusing to install to %s: gup keeps its lock file under that name", name)
 	}
 
 	goBin, err := goutil.GoBin()
