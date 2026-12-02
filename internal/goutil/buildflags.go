@@ -108,6 +108,20 @@ func (s BuildSpec) args() []string {
 	return args
 }
 
+// Equal reports whether s and o ask for the same flags. The order of tags does
+// not matter.
+func (s BuildSpec) Equal(o BuildSpec) bool {
+	sortedTags := func(tags []string) []string {
+		c := slices.Clone(tags)
+		slices.Sort(c)
+		return c
+	}
+	return s.Trimpath == o.Trimpath &&
+		slices.Equal(sortedTags(s.Tags), sortedTags(o.Tags)) &&
+		slices.Equal(s.Ldflags, o.Ldflags) &&
+		slices.Equal(s.Gcflags, o.Gcflags)
+}
+
 // Spec returns the flags b carries. It is the zero BuildSpec for a nil b.
 func (b *InheritedBuild) Spec() BuildSpec {
 	if b == nil {

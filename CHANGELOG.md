@@ -4,6 +4,22 @@
 
 * `gup check` and `gup update` skip a binary whose recorded version is `(devel)`, which is what `go install .` records outside a VCS checkout, instead of failing on it. For such a binary gup asked the module proxy for a module that is usually not published, printed an error and exited 1, even when every other binary was fine. It now prints `skip <name>: local build (devel), ...`, reports `"status": "skipped"` with `latest_version` equal to `current_version` in `--json`, counts it as skipped in the `--quiet` summary, and exits 0. A local build inside a Git checkout records a pseudo-version and is looked up as before, and a pinned local build is still installed at its pin. `gup export` still writes a `(devel)` binary as `latest` and now warns on stderr that `import` will fetch that module path instead of building the local source.
 
+* `gup update` rebuilds a binary that was renamed after `go install` under the name it has. It used to run a plain `go install`, which wrote a second binary under the import path's name, printed the update as done and left the renamed file at the old version, so `gup check` kept reporting it as outdated. The build now goes to a scratch directory inside `$GOBIN` and replaces the renamed file; the file named after the import path is not created or touched. This also covers pinned binaries and a module that moved to a new path. `gup import` installs each entry under its `name` in `gup.json` (dropping or adding `.exe` for the current OS) and rejects a file in which two entries would install to the same file, and `gup migrate` keeps the file name in the new directory.
+
+* The binary name gup expects for an import path ending in a major version suffix, such as `example.com/tool/v2`, is now `tool`, the name `go install` writes, instead of `v2`.
+
+* `gup check go` and `gup update gofmt`, when Go is installed into `$GOBIN`, used to fail with only `unable to check package: no package information`, and naming such a binary next to others dropped it without a word. gup now says why on stderr: `'go' is a command of the Go toolchain (cmd/go); gup does not manage it`, or, for a binary built with `go build main.go`, that it records no module. Exit codes are unchanged.
+
+### Changed
+
+* `gup import` skips an entry whose binary is already in `$GOBIN` under the entry's name, from the same import path, at the recorded version, with the same `build` flags and for the same `GOOS`, `GOARCH` and CPU level, and prints `skip <name>: already installed at <version>`. Running `import` again on a machine that already has the tools used to rebuild every one of them. Entries recorded as `latest` or as a branch are installed as before.
+
+* When some binaries fail in a run of `gup update`, `check`, `import` or `migrate` over more than one, the last line on stderr names them: `gup:ERROR: 2 of 14 failed: tool-a, tool-b`. Before, each error appeared once among the progress lines and only `--quiet` printed a count, so finding the failed tools in a long run meant searching the output. The line is printed with `--quiet` and `--json` as well, and the exit code is unchanged.
+
+* `gup list` on an empty `$GOBIN` now prints its notice (`no binaries are installed under $GOPATH/bin or $GOBIN`) on stderr as a warning instead of on stdout, whether or not stdout is a terminal. stdout holds the list and nothing else, so a script that reads binary names from `gup list` gets no lines instead of the notice. The exit code is still 0. `gup list --json` is unchanged and prints `[]`.
+
+* More end-to-end tests: `gup completion`, `gup version` and `gup man` with no `$HOME`, `$GOBIN`, go command or network, which is how package builds run them; loading the completion with `eval` in bash (and zsh on macOS); `gup completion --install` run twice; `GOFLAGS` and the CPU level variable set for one `gup update` reaching `go install`; and exit codes of `update`, `check`, `version` and `import` checked on Windows too. A unit test fixes the release archive and checksum file names, and the artifact smoke check now fails an archive that is not named `gup_<version>_<os>_<arch>.<ext>` or is missing from `checksums.txt`.
+
 ## [v1.11.0](https://github.com/nao1215/gup/compare/v1.10.5...v1.11.0) (2026-12-02)
 
 ### Added

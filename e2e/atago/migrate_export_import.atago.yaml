@@ -267,3 +267,149 @@ scenarios:
       - assert:
           stdout:
             not_contains: "already exists in AFTER_PATH"
+
+  # import replays a gup.json on a machine that may already have the tools.
+  # An entry whose binary is in $GOBIN at the recorded version, built with the
+  # recorded flags, is skipped instead of being built again.
+  - name: import skips an entry already installed at the recorded version
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/uptodate@v1.0.0
+      - fixture:
+          file: gup.json
+          content: |
+            {"schema_version":1,"packages":[
+              {"name":"uptodate","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"},
+              {"name":"outdated","import_path":"gup.test/outdated","version":"v1.1.0","channel":"latest"}
+            ]}
+      - run:
+          command: gup import --file "${workdir}/gup.json"
+      - assert:
+          exit_code: 0
+          stdout:
+            contains:
+              - "skip uptodate: already installed at v1.0.0"
+              - "gup.test/outdated@v1.1.0"
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains: v1.1.0
+
+  - name: import reinstalls an entry whose installed version differs
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - fixture:
+          file: gup.json
+          content: |
+            {"schema_version":1,"packages":[{"name":"outdated","import_path":"gup.test/outdated","version":"v1.1.0","channel":"latest"}]}
+      - run:
+          command: gup import --file "${workdir}/gup.json"
+      - assert:
+          exit_code: 0
+          stdout:
+            not_contains: skip
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains: v1.1.0
+
+  - name: import still installs an entry recorded as latest
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/uptodate@v1.0.0
+      - fixture:
+          file: gup.json
+          content: |
+            {"schema_version":1,"packages":[{"name":"uptodate","import_path":"gup.test/uptodate","version":"latest","channel":"latest"}]}
+      - run:
+          command: gup import --file "${workdir}/gup.json"
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "gup.test/uptodate@latest"
+            not_contains: skip
+
+  - name: import reinstalls an entry whose recorded build flags differ
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/tagtool@v1.0.0
+      - fixture:
+          file: gup.json
+          content: |
+            {"schema_version":2,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.0.0","channel":"latest","build":{"tags":["lab"]}}]}
+      - run:
+          command: gup import --file "${workdir}/gup.json"
+      - assert:
+          exit_code: 0
+          stdout:
+            not_contains: skip
+      - run:
+          command: go version -m gobin/tagtool
+      - assert:
+          stdout:
+            contains: "-tags=lab"
+
+  - name: import skips an entry installed under its recorded name
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.1.0
+      - run:
+          shell: true
+          command: mv gobin/outdated gobin/myoutdated
+      - fixture:
+          file: gup.json
+          content: |
+            {"schema_version":1,"packages":[{"name":"myoutdated","import_path":"gup.test/outdated","version":"v1.1.0","channel":"latest"}]}
+      - run:
+          command: gup import --file "${workdir}/gup.json"
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "skip myoutdated: already installed at v1.1.0"
+          file:
+            path: gobin/outdated
+            exists: false
+
+  - name: import --dry-run reports an installed entry as skipped
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/uptodate@v1.0.0
+      - fixture:
+          file: gup.json
+          content: |
+            {"schema_version":1,"packages":[{"name":"uptodate","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"}]}
+      - run:
+          command: gup import --dry-run --file "${workdir}/gup.json"
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "skip uptodate: already installed at v1.0.0"
+
+  - name: import refuses two entries that would install to the same file
+    env: *iso
+    steps:
+      - fixture:
+          file: gup.json
+          content: |
+            {"schema_version":1,"packages":[
+              {"name":"outdated","import_path":"gup.test/outdated","version":"v1.0.0","channel":"latest"},
+              {"name":"outdated.exe","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"}
+            ]}
+      - run:
+          command: gup import --file "${workdir}/gup.json"
+      - assert:
+          exit_code: 1
+          stderr:
+            contains: "both install to outdated"
+          file:
+            path: gobin/outdated
+            exists: false

@@ -87,9 +87,10 @@ func list(p *print.Printer, cmd *cobra.Command, _ []string) (code int) {
 	}
 
 	// An empty-but-valid environment is a normal first-run condition, not an
-	// error (#350).
+	// error (#350). The notice goes to stderr so that stdout holds the list and
+	// nothing else: a script reading the names gets no lines, not the notice.
 	if len(pkgs) == 0 {
-		p.Info(emptyEnvMessage)
+		p.Warn(emptyEnvMessage)
 		return 0
 	}
 

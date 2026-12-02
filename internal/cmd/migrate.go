@@ -295,7 +295,13 @@ func migratePackages(pr *print.Printer, pkgs []goutil.Package, afterPath string,
 			return updateResult{pkg: p, skipped: true, skipReason: reason}
 		}
 
+		// A renamed binary keeps its file name in AFTER_PATH; any other gets
+		// the name `go install` writes.
+		userRenamed := isRenamedBinary(p.Name, p.ImportPath)
 		targetName := binaryNameFromImportPath(p.ImportPath)
+		if userRenamed {
+			targetName = p.Name
+		}
 		if !force && binaryExistsInDir(afterPath, targetName) {
 			return updateResult{pkg: p, skipped: true, skipReason: "already exists in AFTER_PATH (use --force to overwrite)"}
 		}
@@ -322,12 +328,24 @@ func migratePackages(pr *print.Printer, pkgs []goutil.Package, afterPath string,
 		// GOBIN points at AFTER_PATH here, so this reads the reinstalled binary.
 		warnIfDowngraded := func(importPath string) {
 			name := binaryNameFromImportPath(importPath)
+			if userRenamed {
+				name = targetName
+			}
 			if goAfter, err := installedGoVersionMigrate(name); err == nil {
 				warnGoDowngrade(pr, name, goBefore, goAfter)
 			}
 		}
 
-		if err := installByVersionMigrateCtx(ctx, p.ImportPath, version); err != nil {
+		install := func(ctx context.Context, importPath string) error {
+			name := binaryNameFromImportPath(importPath)
+			if userRenamed {
+				name = targetName
+			}
+			return installAs(ctx, name, importPath, func(ctx context.Context) error {
+				return installByVersionMigrateCtx(ctx, importPath, version)
+			})
+		}
+		if err := install(ctx, p.ImportPath); err != nil {
 			newPkg, changed := resolveModulePathChange(p, err)
 			if !changed {
 				return updateResult{pkg: p, err: fmt.Errorf("%s: %w", p.Name, err)}
@@ -336,7 +354,7 @@ func migratePackages(pr *print.Printer, pkgs []goutil.Package, afterPath string,
 			// the same exact version. No old-binary removal is needed here.
 			newPkg.Version = p.Version
 			ctx, newPkg = followRename(ctx, newPkg)
-			if retryErr := installByVersionMigrateCtx(ctx, newPkg.ImportPath, version); retryErr != nil {
+			if retryErr := install(ctx, newPkg.ImportPath); retryErr != nil {
 				return updateResult{pkg: newPkg, err: fmt.Errorf("%s: %w", p.Name, retryErr)}
 			}
 			warnIfDowngraded(newPkg.ImportPath)

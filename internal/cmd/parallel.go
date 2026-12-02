@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nao1215/gup/internal/diagnose"
@@ -124,5 +126,29 @@ func executePackages(p *print.Printer, pkgs []goutil.Package, cpus int, timeout 
 				onResult(prefix, v)
 			}
 		})
+	if msg := failedSummary(results); msg != "" {
+		p.Err(errors.New(msg))
+	}
 	return exitCode, results
+}
+
+// failedSummary names the packages that failed in a run over more than one, in
+// input order, for one last line on STDERR: the per-package errors scroll by
+// among the progress lines, and a caller should not have to search for them.
+// It returns "" when nothing failed or the run had a single package, whose
+// error is already the last thing printed.
+func failedSummary(results []updateResult) string {
+	if len(results) <= 1 {
+		return ""
+	}
+	var names []string
+	for _, v := range results {
+		if v.err != nil {
+			names = append(names, v.pkg.Name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d of %d failed: %s", len(names), len(results), strings.Join(names, ", "))
 }

@@ -1418,3 +1418,57 @@ func TestRemoveTmpDirReportsInvalidRoot(t *testing.T) {
 		t.Fatalf("cleanup did not remove file: %v", err)
 	}
 }
+
+func Test_installEnv(t *testing.T) {
+	ctx := context.Background()
+	if got := installEnv(ctx, nil, ""); got != nil {
+		t.Errorf("installEnv() with nothing to add = %v, want nil", got)
+	}
+	base := []string{"A=1"}
+	got := installEnv(WithInstallDir(ctx, "/scratch"), base, "go1.30.0+auto")
+	want := []string{"A=1", envGoToolchain + "=go1.30.0+auto", keyGoBin + "=/scratch"}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("installEnv() = %v, want %v", got, want)
+	}
+}
+
+func TestUnmanagedReason(t *testing.T) {
+	t.Run("toolchain command", func(t *testing.T) {
+		gofmt, err := exec.LookPath("gofmt")
+		if err != nil {
+			t.Skip("gofmt is not on PATH")
+		}
+		if got := UnmanagedReason(gofmt); got != "is a command of the Go toolchain (cmd/gofmt)" {
+			t.Errorf("UnmanagedReason(gofmt) = %q", got)
+		}
+	})
+	t.Run("unreadable file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "junk")
+		if err := os.WriteFile(path, []byte("not a binary"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := UnmanagedReason(path); got != "" {
+			t.Errorf("UnmanagedReason(junk) = %q, want empty", got)
+		}
+	})
+}
+
+func TestBuildSpec_Equal(t *testing.T) {
+	a := BuildSpec{Tags: []string{"netgo", "osusergo"}, Trimpath: true, Ldflags: []string{"-s", "-w"}}
+	if !a.Equal(BuildSpec{Tags: []string{"osusergo", "netgo"}, Trimpath: true, Ldflags: []string{"-s", "-w"}}) {
+		t.Error("tag order should not matter")
+	}
+	for _, b := range []BuildSpec{
+		{Tags: []string{"netgo"}, Trimpath: true, Ldflags: []string{"-s", "-w"}},
+		{Tags: []string{"netgo", "osusergo"}, Ldflags: []string{"-s", "-w"}},
+		{Tags: []string{"netgo", "osusergo"}, Trimpath: true},
+		{Tags: []string{"netgo", "osusergo"}, Trimpath: true, Ldflags: []string{"-s", "-w"}, Gcflags: []string{"-N"}},
+	} {
+		if a.Equal(b) {
+			t.Errorf("%+v should differ from %+v", b, a)
+		}
+	}
+	if !(BuildSpec{}).Equal(BuildSpec{Tags: []string{}}) {
+		t.Error("nil and empty tags should be equal")
+	}
+}

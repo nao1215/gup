@@ -71,6 +71,10 @@ type Selection struct {
 	// Installed names every binary in $GOBIN, whether or not it matched a target
 	// or could be read. It is the candidate list for "did you mean" suggestions.
 	Installed []string
+	// Unmanaged holds one message per named target that is in $GOBIN but is not
+	// a binary gup manages (a Go toolchain command, or one with no module),
+	// saying why. It is empty when no targets were given.
+	Unmanaged []string
 	// GoVersionAvailable reports whether the installed Go version was detected.
 	// When it is false, callers must disable Go-version comparison (see issue
 	// #296).
@@ -92,12 +96,39 @@ func PackageInfoByTargets(p *print.Printer, targets []string) (Selection, error)
 
 	filtered := FilterBinaryPaths(binList, targets)
 	pkgs, goVersionAvailable := goutil.GetPackageInformation(p, filtered)
+	var unmanaged []string
+	if len(targets) != 0 {
+		unmanaged = unmanagedTargets(filtered, pkgs, goutil.UnmanagedReason)
+	}
 	return Selection{
 		Packages:           pkgs,
 		Missing:            MissingTargets(binList, targets),
 		Installed:          InstalledNames(binList),
+		Unmanaged:          unmanaged,
 		GoVersionAvailable: goVersionAvailable,
 	}, nil
+}
+
+// unmanagedTargets returns a message for each path in filtered that did not
+// become a package, using reason to say why. A path with no reason (its build
+// info could not be read) is left out, because reading it already warned.
+func unmanagedTargets(filtered []string, pkgs []goutil.Package, reason func(string) string) []string {
+	managed := make(map[string]struct{}, len(pkgs))
+	for _, pkg := range pkgs {
+		managed[pkg.Name] = struct{}{}
+	}
+	var msgs []string
+	for _, path := range filtered {
+		if _, ok := managed[filepath.Base(path)]; ok {
+			continue
+		}
+		why := reason(path)
+		if why == "" {
+			continue
+		}
+		msgs = append(msgs, "'"+InstalledNames([]string{path})[0]+"' "+why+"; gup does not manage it")
+	}
+	return msgs
 }
 
 // InstalledNames returns the binary names in binList as a user would type them:

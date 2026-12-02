@@ -62,7 +62,10 @@ scenarios:
           stderr:
             contains: no-such-tool-xyz
 
-  - name: list on an empty GOBIN succeeds with an explicit notice, not silence
+  # stdout carries the list and nothing else, so `gup list | awk ...` sees no
+  # lines on an empty GOBIN; the notice goes to stderr, whether or not stdout
+  # is a terminal.
+  - name: list on an empty GOBIN succeeds with the notice on stderr and nothing on stdout
     env: *iso
     steps:
       - fixture: *empty_gobin
@@ -71,6 +74,20 @@ scenarios:
       - assert:
           exit_code: 0
           stdout:
+            empty: true
+          stderr:
+            contains: no binaries are installed
+
+  - name: list on a GOBIN that does not exist yet prints nothing on stdout
+    env: *iso
+    steps:
+      - run:
+          command: gup list
+      - assert:
+          exit_code: 0
+          stdout:
+            empty: true
+          stderr:
             contains: no binaries are installed
 
   - name: export on an empty GOBIN warns but still writes a config

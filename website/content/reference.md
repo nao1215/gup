@@ -139,6 +139,17 @@ build with the flags there (a tag only one OS defines, say) is installed
 without them, with the warning below. `update` reads the binary, not
 `gup.json`, so a `build` you edit by hand takes effect through `import`.
 
+`import` skips an entry whose binary is already in `$GOBIN` under the entry's
+`name`, from the same import path, at the recorded version, with the same
+`build` flags, built for the `GOOS`, `GOARCH` and CPU level (`GOAMD64` and the like) this
+import builds for, and prints `skip <name>: already installed at <version>`. An
+entry recorded as `latest` or as a branch is always installed, and so is one
+whose binary differs in any of those. Each entry is installed under its
+`name`, so a tool you renamed comes back with that name, and a file in which
+two entries would install to the same file is rejected before anything is
+installed. A `GOFLAGS` set for the import does not make a matching binary
+count as different.
+
 If the new version does not build with the flags, gup installs it
 without them, exits `0`, and prints one warning to stderr naming the binary
 and the flags it left out. Stdout, including `--json`, is unchanged. A tag
@@ -293,6 +304,11 @@ STDERR so STDOUT stays parseable.
 | `0` | The command did its job, including `check` finding updates, `list`, `export`, and `check` or `update` without named binaries on an empty `$GOBIN`, `update --exclude` leaving nothing to update, and `import` of a `gup.json` with no packages |
 | `1` | A usage error, a config error, or at least one package failed |
 
+When some packages fail in a run of `update`, `check`, `import` or `migrate`
+over more than one, the last line on STDERR names them, for example
+`gup:ERROR: 2 of 14 failed: tool-a, tool-b`. It is printed in every output
+mode, `--quiet` and `--json` included.
+
 Naming a binary that is not installed is a usage error, and gup suggests the
 closest installed name when there is one. A name in `--exclude` that is not
 installed is ignored (with a
@@ -307,3 +323,15 @@ like any other binary. A pin wins over the skip: `gup pin tool@v1.2.3` on a
 local build makes `update` install v1.2.3 over it. `export` still writes it as
 `latest` and warns on STDERR, because `import` will fetch that module path
 from the proxy instead of building your source.
+
+A binary renamed after `go install` keeps its name. `update` builds the new
+version in a scratch directory inside `$GOBIN` and moves it over the renamed
+file, so no second binary named after the import path appears. `migrate`
+keeps the name in the new directory, and `import` installs each entry under
+its `name`.
+
+gup leaves alone the Go toolchain's own commands (`go`, `gofmt`) when Go is
+installed into `$GOBIN`, and binaries that record no module, such as one built
+with `go build main.go`. They are not listed, checked, updated or exported.
+Naming one in `check` or `update` prints why on STDERR; with no other target
+that is still the "no package information" error.

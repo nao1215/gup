@@ -1,0 +1,129 @@
+# $GOBIN can hold binaries gup does not manage: some installers put Go itself
+# there, so `go` and `gofmt` sit next to the tools, and a binary built with
+# `go build file.go` records no module. Every command leaves them alone and
+# exits as it would without them; naming one says why it is not managed.
+#
+# Run with: make e2e
+version: "1"
+
+suite:
+  name: gup with Go toolchain and non-module binaries in $GOBIN (offline)
+
+scenarios:
+  - name: list, check and export leave go and gofmt out
+    env: &iso
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOBIN: "${workdir}/gobin"
+      GOPATH: "${workdir}/gopath"
+    steps:
+      - run: &install
+          command: go install gup.test/outdated@v1.0.0
+      - run: &copy_toolchain
+          shell: true
+          command: mkdir -p gobin && cp "$(go env GOROOT)/bin/go" "$(go env GOROOT)/bin/gofmt" gobin/
+      - run:
+          command: gup list --json
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - { path: "$", length: 1 }
+              - { path: "$[0].name", equals: outdated }
+      - run:
+          command: gup check --json
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - { path: "$", length: 1 }
+              - { path: "$[0].name", equals: outdated }
+      - run:
+          command: gup export --output
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - { path: "$.packages", length: 1 }
+              - { path: "$.packages[0].name", equals: outdated }
+
+  - name: update leaves go and gofmt in place and exits 0
+    env: *iso
+    steps:
+      - run: *install
+      - run: *copy_toolchain
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+          stderr:
+            not_contains: gofmt
+          file:
+            path: gobin/gofmt
+            exists: true
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains: v1.1.0
+
+  - name: --exclude=go,gofmt is accepted without a warning
+    env: *iso
+    steps:
+      - run: *install
+      - run: *copy_toolchain
+      - run:
+          command: gup update --exclude=go,gofmt
+      - assert:
+          exit_code: 0
+          stderr:
+            not_contains:
+              - "--exclude"
+              - "not found"
+
+  - name: check go says go belongs to the Go toolchain
+    env: *iso
+    steps:
+      - run: *copy_toolchain
+      - run:
+          command: gup check go
+      - assert:
+          exit_code: 1
+          stderr:
+            contains: "'go' is a command of the Go toolchain (cmd/go); gup does not manage it"
+
+  - name: update gofmt next to a managed binary warns and updates the rest
+    env: *iso
+    steps:
+      - run: *install
+      - run: *copy_toolchain
+      - run:
+          command: gup update gofmt outdated
+      - assert:
+          exit_code: 0
+          stderr:
+            contains: "'gofmt' is a command of the Go toolchain (cmd/gofmt); gup does not manage it"
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains: v1.1.0
+
+  - name: check of a binary built from a file says it records no module
+    env: *iso
+    steps:
+      - fixture:
+          file: plain/main.go
+          content: |
+            package main
+
+            func main() {}
+      - run:
+          command: go build -o ../gobin/plain main.go
+          cwd: plain
+      - run:
+          command: gup check plain
+      - assert:
+          exit_code: 1
+          stderr:
+            contains: "'plain' records no module (built with go build from files or in GOPATH mode); gup does not manage it"

@@ -336,3 +336,47 @@ scenarios:
           exit_code: 1
           stderr:
             contains: "not found 'outdatd' package in $GOPATH/bin or $GOBIN; did you mean 'outdated'?"
+
+  # gup runs `go install` with its own environment, so build settings given
+  # only for the gup run reach the build. The CPU level variable differs by
+  # architecture, so the step picks the one for this host.
+  - name: a CPU level set for the gup run reaches go install
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          shell: true
+          command: |
+            case "$(go env GOARCH)" in
+              amd64) export GOAMD64=v3; want='GOAMD64=v3' ;;
+              arm64) export GOARM64=v8.1; want='GOARM64=v8.1' ;;
+              *) echo "level=unchecked"; exit 0 ;;
+            esac
+            gup update outdated >/dev/null || exit 1
+            go version -m gobin/outdated | grep -q "$want" && echo "level=$want"
+      - assert:
+          exit_code: 0
+          stdout:
+            matches: "level=(GOAMD64=v3|GOARM64=v8\\.1|unchecked)"
+          stderr:
+            empty: true
+
+  - name: GOFLAGS set for the gup run reaches go install
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup update outdated
+          env:
+            GOFLAGS: "-mod=mod -trimpath"
+      - assert:
+          exit_code: 0
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains:
+              - v1.1.0
+              - "-trimpath=true"

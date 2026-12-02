@@ -1,0 +1,211 @@
+# A binary whose file name is not the last element of its import path, because
+# it was renamed after `go install`, is updated under the name it has. `go
+# install` alone would write a second binary under the import path's name and
+# leave the renamed one at the old version.
+#
+# Run with: make e2e
+version: "1"
+
+suite:
+  name: gup with a renamed binary in $GOBIN (offline)
+
+scenarios:
+  - name: update <renamed> replaces the renamed binary and adds no other file
+    env: &iso
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOBIN: "${workdir}/gobin"
+      GOPATH: "${workdir}/gopath"
+    steps:
+      - run: &install
+          command: go install gup.test/outdated@v1.0.0
+      - run: &rename
+          shell: true
+          command: mv gobin/outdated gobin/myoutdated
+      - run:
+          command: gup update myoutdated
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "gup.test/outdated (v1.0.0 to v1.1.0)"
+          file:
+            path: gobin/outdated
+            exists: false
+      - run:
+          command: go version -m gobin/myoutdated
+      - assert:
+          stdout:
+            contains: v1.1.0
+      - run:
+          command: gup check --json myoutdated
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - { path: "$[0].status", equals: up-to-date }
+
+  - name: update without names replaces a renamed binary too
+    env: *iso
+    steps:
+      - run: *install
+      - run: *rename
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+          file:
+            path: gobin/outdated
+            exists: false
+      - run:
+          command: go version -m gobin/myoutdated
+      - assert:
+          stdout:
+            contains: v1.1.0
+
+  - name: a renamed copy and the original are both updated in place
+    env: *iso
+    steps:
+      - run: *install
+      - run:
+          shell: true
+          command: cp gobin/outdated gobin/myoutdated
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+      - run:
+          command: go version -m gobin/myoutdated
+      - assert:
+          stdout:
+            contains: v1.1.0
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains: v1.1.0
+
+  - name: update --dry-run leaves a renamed binary and $GOBIN untouched
+    env: *iso
+    steps:
+      - run: *install
+      - run: *rename
+      - run:
+          command: gup update --dry-run myoutdated
+      - assert:
+          exit_code: 0
+          file:
+            path: gobin/outdated
+            exists: false
+      - run:
+          command: go version -m gobin/myoutdated
+      - assert:
+          stdout:
+            contains: v1.0.0
+
+  - name: update keeps the renamed name when the module moved to a new path
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/oldtagtool@v1.0.0
+      - run:
+          shell: true
+          command: mv gobin/oldtagtool gobin/mytagtool
+      - run:
+          command: gup update mytagtool
+      - assert:
+          exit_code: 0
+          file:
+            path: gobin/newtagtool
+            exists: false
+      - run:
+          command: go version -m gobin/mytagtool
+      - assert:
+          stdout:
+            contains: gup.test/newtagtool
+
+  - name: update of a pinned renamed binary reinstalls it under its name
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/pinnable@v1.1.0
+      - run:
+          shell: true
+          command: mv gobin/pinnable gobin/mypinnable
+      - run:
+          command: gup pin mypinnable@v1.0.0
+      - assert:
+          exit_code: 0
+      - run:
+          command: gup update mypinnable
+      - assert:
+          exit_code: 0
+          file:
+            path: gobin/pinnable
+            exists: false
+      - run:
+          command: go version -m gobin/mypinnable
+      - assert:
+          stdout:
+            contains: v1.0.0
+
+  - name: import installs an entry under the name recorded in gup.json
+    env: *iso
+    steps:
+      - fixture:
+          file: import.json
+          content: |
+            {"schema_version":1,"packages":[{"name":"myoutdated","import_path":"gup.test/outdated","version":"v1.1.0","channel":"latest"}]}
+      - run:
+          command: gup import --file "${workdir}/import.json"
+      - assert:
+          exit_code: 0
+          file:
+            path: gobin/outdated
+            exists: false
+      - run:
+          command: go version -m gobin/myoutdated
+      - assert:
+          stdout:
+            contains: v1.1.0
+
+  - name: export then import on a fresh $GOBIN restores the renamed name
+    env: *iso
+    steps:
+      - run: *install
+      - run: *rename
+      - run:
+          command: gup export --file "${workdir}/gup.json"
+      - assert:
+          exit_code: 0
+      - run:
+          command: gup import --file "${workdir}/gup.json"
+          env:
+            GOBIN: "${workdir}/gobin2"
+      - assert:
+          exit_code: 0
+          file:
+            path: gobin2/outdated
+            exists: false
+      - run:
+          command: go version -m gobin2/myoutdated
+      - assert:
+          stdout:
+            contains: v1.0.0
+
+  - name: migrate reinstalls a renamed binary under its name
+    env: *iso
+    steps:
+      - run: *install
+      - run: *rename
+      - run:
+          command: gup migrate "${workdir}/gobin" "${workdir}/gobin2"
+      - assert:
+          exit_code: 0
+          file:
+            path: gobin2/outdated
+            exists: false
+      - run:
+          command: go version -m gobin2/myoutdated
+      - assert:
+          stdout:
+            contains: v1.0.0
