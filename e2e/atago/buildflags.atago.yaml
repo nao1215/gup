@@ -120,8 +120,11 @@ scenarios:
     tags: [issue579]
     env: *iso
     steps:
+      # -trimpath and a cross GOOS rebuild the standard library, which can take
+      # longer than the 60s default on a macOS runner.
       - run:
           command: go install -trimpath gup.test/tagtool@v1.0.0
+          timeout: 3m
       - run:
           command: gup update
       - assert:
@@ -227,6 +230,7 @@ scenarios:
       - run:
           shell: true
           command: env -u GOBIN GOOS=freebsd GOARCH=amd64 go install -tags=lab gup.test/tagtool@v1.0.0 && mkdir -p gobin && cp gopath/bin/freebsd_amd64/tagtool gobin/tagtool
+          timeout: 3m
       - run:
           command: gup update tagtool
       - assert:
