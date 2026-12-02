@@ -393,3 +393,23 @@ scenarios:
           exit_code: 0
           stdout:
             contains: "skip uptodate: already installed at v1.0.0"
+
+  - name: import refuses two entries that would install to the same file
+    env: *iso
+    steps:
+      - fixture:
+          file: gup.json
+          content: |
+            {"schema_version":1,"packages":[
+              {"name":"outdated","import_path":"gup.test/outdated","version":"v1.0.0","channel":"latest"},
+              {"name":"outdated.exe","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"}
+            ]}
+      - run:
+          command: gup import --file "${workdir}/gup.json"
+      - assert:
+          exit_code: 1
+          stderr:
+            contains: "both install to outdated"
+          file:
+            path: gobin/outdated
+            exists: false

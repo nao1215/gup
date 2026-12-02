@@ -123,11 +123,35 @@ type Installed struct {
 	// ImportPath and Version are the package path and main module version.
 	ImportPath string
 	Version    string
-	// GOOS and GOARCH are the target it was built for.
-	GOOS   string
-	GOARCH string
+	// Target is the platform it was built for (see BuildTarget).
+	Target BuildTarget
 	// Spec holds the build flags gup would carry over from it.
 	Spec BuildSpec
+}
+
+// BuildTarget is a platform a binary is built for: GOOS, GOARCH and the CPU
+// level variable of that architecture, such as GOAMD64=v3. Level is empty for
+// an architecture without one, or when it is not recorded.
+type BuildTarget struct {
+	GOOS   string
+	GOARCH string
+	Level  string
+}
+
+// archLevelVar names the CPU level variable of each architecture that has one.
+var archLevelVar = map[string]string{ //nolint:gochecknoglobals // fixed lookup table
+	"386":      "GO386",
+	"amd64":    "GOAMD64",
+	"arm":      "GOARM",
+	"arm64":    "GOARM64",
+	"mips":     "GOMIPS",
+	"mipsle":   "GOMIPS",
+	"mips64":   "GOMIPS64",
+	"mips64le": "GOMIPS64",
+	"ppc64":    "GOPPC64",
+	"ppc64le":  "GOPPC64",
+	"riscv64":  "GORISCV64",
+	"wasm":     "GOWASM",
 }
 
 // InstalledBuild reads the Go binary at path. ok is false when path is not a
@@ -137,35 +161,41 @@ func InstalledBuild(path string) (Installed, bool) {
 	if err != nil {
 		return Installed{}, false
 	}
-	got := Installed{
+	settings := make(map[string]string, len(info.Settings))
+	for _, setting := range info.Settings {
+		settings[setting.Key] = setting.Value
+	}
+	goarch := settings["GOARCH"]
+	return Installed{
 		ImportPath: info.Path,
 		Version:    info.Main.Version,
+		Target:     BuildTarget{GOOS: settings["GOOS"], GOARCH: goarch, Level: settings[archLevelVar[goarch]]},
 		// newInheritedBuild returns nil when there are no flags to carry.
 		Spec: newInheritedBuild(info.Path, info.Settings).Spec(),
-	}
-	for _, setting := range info.Settings {
-		switch setting.Key {
-		case "GOOS":
-			got.GOOS = setting.Value
-		case "GOARCH":
-			got.GOARCH = setting.Value
-		}
-	}
-	return got, true
+	}, true
 }
 
-// InstallTarget returns the GOOS and GOARCH `go install` builds for in gup's
-// environment, which GOOS and GOARCH variables or `go env -w` may change.
-func InstallTarget(ctx context.Context) (goos, goarch string, err error) {
-	out, err := goCommandContext(ctx, "env", "-json", "GOOS", "GOARCH").Output()
+// InstallTarget returns the target `go install` builds for in gup's
+// environment, which GOOS, GOARCH, the CPU level variables and `go env -w` may
+// change.
+func InstallTarget(ctx context.Context) (BuildTarget, error) {
+	args := []string{"env", "-json", "GOOS", "GOARCH"}
+	seen := map[string]bool{}
+	for _, v := range archLevelVar {
+		if !seen[v] {
+			seen[v] = true
+			args = append(args, v)
+		}
+	}
+	out, err := goCommandContext(ctx, args...).Output()
 	if err != nil {
-		return "", "", fmt.Errorf("can't read the build target from go env: %w", err)
+		return BuildTarget{}, fmt.Errorf("can't read the build target from go env: %w", err)
 	}
-	var cur goEnvForInherit
-	if err := json.Unmarshal(out, &cur); err != nil {
-		return "", "", fmt.Errorf("can't parse go env output: %w", err)
+	var env map[string]string
+	if err := json.Unmarshal(out, &env); err != nil {
+		return BuildTarget{}, fmt.Errorf("can't parse go env output: %w", err)
 	}
-	return cur.GOOS, cur.GOARCH, nil
+	return BuildTarget{GOOS: env["GOOS"], GOARCH: env["GOARCH"], Level: env[archLevelVar[env["GOARCH"]]]}, nil
 }
 
 // UnmanagedReason explains why gup leaves the binary at path alone, for a

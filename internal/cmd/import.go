@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nao1215/gup/internal/binname"
 	"github.com/nao1215/gup/internal/config"
 	"github.com/nao1215/gup/internal/fileutil"
 	"github.com/nao1215/gup/internal/goutil"
@@ -129,11 +130,15 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 	if gobinErr != nil {
 		installedDir = ""
 	}
-	// A binary built for another target is never "already installed" here.
-	target := buildTarget{}
-	if goos, goarch, err := goutil.InstallTarget(context.Background()); err == nil {
-		target = buildTarget{goos: goos, goarch: goarch}
+	if err := checkDistinctNames(pkgs); err != nil {
+		pr.Err(err)
+		return 1
 	}
+
+	// A binary built for another target is never "already installed" here.
+	// The probe is bounded like an install, and when it fails every entry is
+	// installed as before.
+	target := installTarget(timeout)
 
 	if dryRun {
 		if err := dryRunManager.StartDryRunMode(); err != nil {
@@ -212,9 +217,42 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 	return result
 }
 
-// buildTarget is the GOOS/GOARCH pair `go install` builds for.
-type buildTarget struct {
-	goos, goarch string
+// targetProbeLimit bounds the `go env` call that reads the build target when
+// --timeout does not give a shorter limit.
+const targetProbeLimit = 30 * time.Second
+
+// installTarget returns the target `go install` builds for, or the zero
+// BuildTarget when it cannot be read within the limit.
+func installTarget(timeout time.Duration) goutil.BuildTarget {
+	limit := targetProbeLimit
+	if timeout > 0 && timeout < limit {
+		limit = timeout
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	target, err := goutil.InstallTarget(ctx)
+	if err != nil {
+		return goutil.BuildTarget{}
+	}
+	return target
+}
+
+// checkDistinctNames rejects a gup.json in which two entries would install to
+// the same file in $GOBIN, such as "tool" and "tool.exe" outside Windows: the
+// second install would replace the first and both would be reported done.
+func checkDistinctNames(pkgs []goutil.Package) error {
+	byFile := make(map[string]string, len(pkgs))
+	for _, p := range pkgs {
+		file := binname.NormalizeForMatch(localBinaryName(p.Name))
+		if file == "" {
+			continue
+		}
+		if other, ok := byFile[file]; ok {
+			return fmt.Errorf("entries %q and %q in gup.json both install to %s; rename one of them", other, p.Name, localBinaryName(p.Name))
+		}
+		byFile[file] = p.Name
+	}
+	return nil
 }
 
 // alreadyInstalled reports whether dir holds the binary for entry p, built for
@@ -222,8 +260,8 @@ type buildTarget struct {
 // so installing it again would change nothing. A version that is not a fixed
 // release or pseudo-version ("latest", a branch) is never treated as installed,
 // nor is anything when the target is unknown.
-func alreadyInstalled(dir string, target buildTarget, p goutil.Package, ver string) bool {
-	if dir == "" || target.goos == "" || !semver.IsValid(ver) {
+func alreadyInstalled(dir string, target goutil.BuildTarget, p goutil.Package, ver string) bool {
+	if dir == "" || target.GOOS == "" || !semver.IsValid(ver) {
 		return false
 	}
 	name := localBinaryName(p.Name)
@@ -234,7 +272,7 @@ func alreadyInstalled(dir string, target buildTarget, p goutil.Package, ver stri
 	return ok &&
 		got.ImportPath == p.ImportPath &&
 		got.Version == ver &&
-		got.GOOS == target.goos && got.GOARCH == target.goarch &&
+		got.Target == target &&
 		got.Spec.Equal(p.Inherited.Spec())
 }
 
