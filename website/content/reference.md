@@ -293,6 +293,11 @@ STDERR so STDOUT stays parseable.
 | `0` | The command did its job, including `check` finding updates, `list`, `export`, and `check` or `update` without named binaries on an empty `$GOBIN`, `update --exclude` leaving nothing to update, and `import` of a `gup.json` with no packages |
 | `1` | A usage error, a config error, or at least one package failed |
 
+When some packages fail in a run of `update`, `check`, `import` or `migrate`
+over more than one, the last line on STDERR names them, for example
+`gup:ERROR: 2 of 14 failed: tool-a, tool-b`. It is printed in every output
+mode, `--quiet` and `--json` included.
+
 Naming a binary that is not installed is a usage error, and gup suggests the
 closest installed name when there is one. A name in `--exclude` that is not
 installed is ignored (with a

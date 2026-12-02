@@ -1,0 +1,120 @@
+# When some binaries fail in a run over many, the last line on stderr names
+# them, so a caller does not have to search the progress output, and the
+# failed binaries stay as they were.
+#
+# replaced@v1.1.0 carries a replace directive, so `go install ...@latest`
+# refuses it: updating it fails while outdated updates.
+#
+# Run with: make e2e
+version: "1"
+
+suite:
+  name: gup runs where some binaries fail (offline)
+
+scenarios:
+  - name: update names the failed binaries on the last line of stderr
+    env: &iso
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOBIN: "${workdir}/gobin"
+      GOPATH: "${workdir}/gopath"
+    steps:
+      - run: &outdated
+          command: go install gup.test/outdated@v1.0.0
+      - run: &replaced
+          command: go install gup.test/replaced@v1.0.0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 1
+          stderr:
+            matches: "gup:ERROR: 1 of 2 failed: replaced\\n$"
+
+  - name: update --quiet and --json name the failed binaries too
+    env: *iso
+    steps:
+      - run: *outdated
+      - run: *replaced
+      - run:
+          command: gup update --quiet
+      - assert:
+          exit_code: 1
+          stdout:
+            contains: "gup: 1 updated, 0 up-to-date, 1 failed"
+          stderr:
+            contains: "gup:ERROR: 1 of 2 failed: replaced"
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup update --json
+      - assert:
+          exit_code: 1
+          stdout:
+            json:
+              - { path: "$[?(@.name == 'replaced')].status", equals: error }
+          stderr:
+            contains: "gup:ERROR: 1 of 2 failed: replaced"
+
+  - name: a run with one binary does not repeat its failure
+    env: *iso
+    steps:
+      - run: *replaced
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 1
+          stderr:
+            not_contains: "1 of 1 failed"
+
+  - name: a run without failures prints no failure line
+    env: *iso
+    steps:
+      - run: *outdated
+      - run:
+          command: go install gup.test/uptodate@v1.0.0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+          stderr:
+            not_contains: failed
+
+  - name: import names the entries it could not install
+    env: *iso
+    steps:
+      - fixture:
+          file: import.json
+          content: |
+            {"schema_version":1,"packages":[
+              {"name":"outdated","import_path":"gup.test/outdated","version":"v1.1.0","channel":"latest"},
+              {"name":"replaced","import_path":"gup.test/replaced","version":"v1.1.0","channel":"latest"}
+            ]}
+      - run:
+          command: gup import --file "${workdir}/import.json"
+      - assert:
+          exit_code: 1
+          stderr:
+            matches: "gup:ERROR: 1 of 2 failed: replaced\\n$"
+
+  - name: a binary that failed to update stays at its version, and export records that version
+    env: *iso
+    steps:
+      - run: *outdated
+      - run: *replaced
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 1
+      - run:
+          command: go version -m gobin/replaced
+      - assert:
+          stdout:
+            contains: v1.0.0
+      - run:
+          command: gup export --output
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - { path: "$.packages[?(@.name == 'replaced')].version", equals: v1.0.0 }
+              - { path: "$.packages[?(@.name == 'outdated')].version", equals: v1.1.0 }

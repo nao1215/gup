@@ -10,6 +10,10 @@
 
 * `gup check go` and `gup update gofmt`, when Go is installed into `$GOBIN`, used to fail with only `unable to check package: no package information`, and naming such a binary next to others dropped it without a word. gup now says why on stderr: `'go' is a command of the Go toolchain (cmd/go); gup does not manage it`, or, for a binary built with `go build main.go`, that it records no module. Exit codes are unchanged.
 
+### Changed
+
+* When some binaries fail in a run of `gup update`, `check`, `import` or `migrate` over more than one, the last line on stderr names them: `gup:ERROR: 2 of 14 failed: tool-a, tool-b`. Before, each error appeared once among the progress lines and only `--quiet` printed a count, so finding the failed tools in a long run meant searching the output. The line is printed with `--quiet` and `--json` as well, and the exit code is unchanged.
+
 ## [v1.11.0](https://github.com/nao1215/gup/compare/v1.10.5...v1.11.0) (2026-12-02)
 
 ### Added
