@@ -321,6 +321,12 @@ local build makes `update` install v1.2.3 over it. `export` still writes it as
 `latest` and warns on STDERR, because `import` will fetch that module path
 from the proxy instead of building your source.
 
+A binary renamed after `go install` keeps its name. `update` builds the new
+version in a scratch directory inside `$GOBIN` and moves it over the renamed
+file, so no second binary named after the import path appears. `migrate`
+keeps the name in the new directory, and `import` installs each entry under
+its `name`.
+
 gup leaves alone the Go toolchain's own commands (`go`, `gofmt`) when Go is
 installed into `$GOBIN`, and binaries that record no module, such as one built
 with `go build main.go`. They are not listed, checked, updated or exported.
