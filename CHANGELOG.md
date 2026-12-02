@@ -14,6 +14,10 @@
 
 * When some binaries fail in a run of `gup update`, `check`, `import` or `migrate` over more than one, the last line on stderr names them: `gup:ERROR: 2 of 14 failed: tool-a, tool-b`. Before, each error appeared once among the progress lines and only `--quiet` printed a count, so finding the failed tools in a long run meant searching the output. The line is printed with `--quiet` and `--json` as well, and the exit code is unchanged.
 
+### Changed
+
+* `gup list` on an empty `$GOBIN` now prints its notice (`no binaries are installed under $GOPATH/bin or $GOBIN`) on stderr as a warning instead of on stdout, whether or not stdout is a terminal. stdout holds the list and nothing else, so a script that reads binary names from `gup list` gets no lines instead of the notice. The exit code is still 0. `gup list --json` is unchanged and prints `[]`.
+
 ## [v1.11.0](https://github.com/nao1215/gup/compare/v1.10.5...v1.11.0) (2026-12-02)
 
 ### Added

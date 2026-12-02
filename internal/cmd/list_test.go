@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/nao1215/gup/internal/print"
 )
 
 // Test_list_succeeds_without_go_command reproduces the bug where 'gup list'
@@ -45,7 +47,7 @@ func Test_list_gobin_is_empty(t *testing.T) {
 			args:  args{},
 			want:  0,
 			stderr: []string{
-				emptyEnvMessage,
+				"gup:WARN : " + emptyEnvMessage,
 				"",
 			},
 		},
@@ -58,7 +60,7 @@ func Test_list_gobin_is_empty(t *testing.T) {
 			args:  args{},
 			want:  0,
 			stderr: []string{
-				emptyEnvMessage,
+				"gup:WARN : " + emptyEnvMessage,
 				"",
 			},
 		},
@@ -72,12 +74,17 @@ func Test_list_gobin_is_empty(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("GOBIN", tt.gobin)
 
-			p, buf := newTestPrinter()
+			var stdout, stderr bytes.Buffer
+			p := print.New(&stdout, &stderr)
 
 			if got := list(p, newListCmd(), tt.args.args); got != tt.want {
 				t.Errorf("list() = %v, want %v", got, tt.want)
 			}
-			got := strings.Split(buf.String(), "\n")
+			// The notice goes to stderr; stdout holds only the list.
+			if stdout.Len() != 0 {
+				t.Errorf("stdout = %q, want empty", stdout.String())
+			}
+			got := strings.Split(stderr.String(), "\n")
 
 			if diff := cmp.Diff(tt.stderr, got); diff != "" {
 				t.Errorf("value is mismatch (-want +got):\n%s", diff)

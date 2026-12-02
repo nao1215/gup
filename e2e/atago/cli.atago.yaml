@@ -22,9 +22,13 @@ scenarios:
     only:
       os: linux
     env:
-      GOBIN: "${workdir}/empty-bin"
+      GOBIN: "${workdir}/gobin"
       GOPATH: "${workdir}/gopath"
     steps:
+      # One installed binary, so list has a line to write: on an empty GOBIN
+      # it writes only the notice, to stderr.
+      - run:
+          command: go install gup.test/outdated@v1.0.0
       - run:
           command: gup list > /dev/full
           shell: true
