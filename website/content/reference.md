@@ -139,6 +139,14 @@ build with the flags there (a tag only one OS defines, say) is installed
 without them, with the warning below. `update` reads the binary, not
 `gup.json`, so a `build` you edit by hand takes effect through `import`.
 
+`import` skips an entry whose binary is already in `$GOBIN` under the entry's
+`name`, from the same import path, at the recorded version, with the same
+`build` flags, and prints `skip <name>: already installed at <version>`. An
+entry recorded as `latest` or as a branch is always installed, and so is one
+whose binary differs in any of those. Each entry is installed under its
+`name`, so a tool you renamed comes back with that name. A `GOFLAGS` set for
+the import does not make a matching binary count as different.
+
 If the new version does not build with the flags, gup installs it
 without them, exits `0`, and prints one warning to stderr naming the binary
 and the flags it left out. Stdout, including `--json`, is unchanged. A tag

@@ -1452,3 +1452,23 @@ func TestUnmanagedReason(t *testing.T) {
 		}
 	})
 }
+
+func TestBuildSpec_Equal(t *testing.T) {
+	a := BuildSpec{Tags: []string{"netgo", "osusergo"}, Trimpath: true, Ldflags: []string{"-s", "-w"}}
+	if !a.Equal(BuildSpec{Tags: []string{"osusergo", "netgo"}, Trimpath: true, Ldflags: []string{"-s", "-w"}}) {
+		t.Error("tag order should not matter")
+	}
+	for _, b := range []BuildSpec{
+		{Tags: []string{"netgo"}, Trimpath: true, Ldflags: []string{"-s", "-w"}},
+		{Tags: []string{"netgo", "osusergo"}, Ldflags: []string{"-s", "-w"}},
+		{Tags: []string{"netgo", "osusergo"}, Trimpath: true},
+		{Tags: []string{"netgo", "osusergo"}, Trimpath: true, Ldflags: []string{"-s", "-w"}, Gcflags: []string{"-N"}},
+	} {
+		if a.Equal(b) {
+			t.Errorf("%+v should differ from %+v", b, a)
+		}
+	}
+	if !(BuildSpec{}).Equal(BuildSpec{Tags: []string{}}) {
+		t.Error("nil and empty tags should be equal")
+	}
+}

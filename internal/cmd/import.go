@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/nao1215/gup/internal/goutil"
 	"github.com/nao1215/gup/internal/print"
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/semver"
 )
 
 var installByVersionCtx = goutil.InstallWithContext //nolint:gochecknoglobals // swapped in tests
@@ -121,6 +123,12 @@ func runImport(p *print.Printer, cmd *cobra.Command, _ []string) int {
 
 func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notification bool, cpus int, timeout time.Duration) (exitCode int) {
 	dryRunManager := goutil.NewGoPaths()
+	// Read before dry run points GOBIN at a scratch directory: the binaries
+	// already installed are the ones in the real $GOBIN.
+	installedDir, gobinErr := goutil.GoBin()
+	if gobinErr != nil {
+		installedDir = ""
+	}
 
 	if dryRun {
 		if err := dryRunManager.StartDryRunMode(); err != nil {
@@ -160,6 +168,10 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 		}
 		p.Version.Current = ver
 
+		if alreadyInstalled(installedDir, p, ver) {
+			return updateResult{pkg: p, skipped: true, skipReason: "already installed at " + ver}
+		}
+
 		// Install with the entry's "build" flags, if any (#579), under the same
 		// rules as update: GOFLAGS wins, and a build that fails with them is
 		// retried without them and reported by warnDroppedBuildFlags.
@@ -184,11 +196,31 @@ func installFromConfig(pr *print.Printer, pkgs []goutil.Package, dryRun, notific
 	}
 
 	result, _ := executePackages(pr, pkgs, cpus, timeout, installer, func(prefix string, v updateResult) {
+		if v.skipped {
+			pr.Info(fmt.Sprintf("%s skip %s: %s", prefix, v.pkg.Name, v.skipReason))
+			return
+		}
 		pr.Info(fmt.Sprintf("%s %s@%s", prefix, v.pkg.ImportPath, v.pkg.Version.Current))
 	})
 
 	desktopNotifyIfNeeded(pr, result, notification)
 	return result
+}
+
+// alreadyInstalled reports whether dir holds the binary for entry p, built from
+// the same import path at version ver with the same build flags, so installing
+// it again would change nothing. A version that is not a fixed release or
+// pseudo-version ("latest", a branch) is never treated as installed.
+func alreadyInstalled(dir string, p goutil.Package, ver string) bool {
+	if dir == "" || !semver.IsValid(ver) {
+		return false
+	}
+	name := localBinaryName(p.Name)
+	if !isSafeBinaryName(name) {
+		return false
+	}
+	importPath, version, spec, ok := goutil.InstalledBuild(filepath.Join(dir, name))
+	return ok && importPath == p.ImportPath && version == ver && spec.Equal(p.Inherited.Spec())
 }
 
 func versionFromConfig(pkg goutil.Package) (string, error) {

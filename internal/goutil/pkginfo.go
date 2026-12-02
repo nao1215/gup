@@ -117,6 +117,17 @@ func shouldManageBinary(importPath, mainModulePath string) bool {
 	return isModuleBinary(mainModulePath)
 }
 
+// InstalledBuild reads the Go binary at path and returns the import path and
+// module version it records, with the build flags gup would carry over from it.
+// ok is false when path is not a readable Go binary.
+func InstalledBuild(path string) (importPath, version string, spec BuildSpec, ok bool) {
+	info, err := buildinfo.ReadFile(path)
+	if err != nil {
+		return "", "", BuildSpec{}, false
+	}
+	return info.Path, info.Main.Version, newInheritedBuild(info.Path, info.Settings).Spec(), true
+}
+
 // UnmanagedReason explains why gup leaves the binary at path alone, for a
 // message of the form "'<name>' <reason>; gup does not manage it". It returns
 // "" when gup manages the binary, and also when the build info cannot be read,
