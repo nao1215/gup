@@ -307,3 +307,9 @@ like any other binary. A pin wins over the skip: `gup pin tool@v1.2.3` on a
 local build makes `update` install v1.2.3 over it. `export` still writes it as
 `latest` and warns on STDERR, because `import` will fetch that module path
 from the proxy instead of building your source.
+
+gup leaves alone the Go toolchain's own commands (`go`, `gofmt`) when Go is
+installed into `$GOBIN`, and binaries that record no module, such as one built
+with `go build main.go`. They are not listed, checked, updated or exported.
+Naming one in `check` or `update` prints why on STDERR; with no other target
+that is still the "no package information" error.

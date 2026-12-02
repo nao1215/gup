@@ -1430,4 +1430,24 @@ func Test_installEnv(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("installEnv() = %v, want %v", got, want)
 	}
+
+func TestUnmanagedReason(t *testing.T) {
+	t.Run("toolchain command", func(t *testing.T) {
+		gofmt, err := exec.LookPath("gofmt")
+		if err != nil {
+			t.Skip("gofmt is not on PATH")
+		}
+		if got := UnmanagedReason(gofmt); got != "is a command of the Go toolchain (cmd/gofmt)" {
+			t.Errorf("UnmanagedReason(gofmt) = %q", got)
+		}
+	})
+	t.Run("unreadable file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "junk")
+		if err := os.WriteFile(path, []byte("not a binary"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := UnmanagedReason(path); got != "" {
+			t.Errorf("UnmanagedReason(junk) = %q, want empty", got)
+		}
+	})
 }

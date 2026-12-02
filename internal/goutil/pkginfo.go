@@ -117,6 +117,25 @@ func shouldManageBinary(importPath, mainModulePath string) bool {
 	return isModuleBinary(mainModulePath)
 }
 
+// UnmanagedReason explains why gup leaves the binary at path alone, for a
+// message of the form "'<name>' <reason>; gup does not manage it". It returns
+// "" when gup manages the binary, and also when the build info cannot be read,
+// which is reported separately.
+func UnmanagedReason(path string) string {
+	info, err := buildinfo.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	switch {
+	case isStandardLibraryCommand(info.Path):
+		return "is a command of the Go toolchain (" + info.Path + ")"
+	case !isModuleBinary(info.Main.Path):
+		return "records no module (built with go build from files or in GOPATH mode)"
+	default:
+		return ""
+	}
+}
+
 // GetPackageInformation return golang package information including the latest
 // installed Go toolchain version. Use it for commands that compare Go versions
 // (check, update). Binary info is read in parallel using a worker pool.

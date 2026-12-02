@@ -414,3 +414,28 @@ func TestExclude_skipsBlankName(t *testing.T) {
 		t.Fatalf("Exclude() notified %d times for a blank name, want 0", notified)
 	}
 }
+
+func TestUnmanagedTargets(t *testing.T) {
+	t.Parallel()
+	filtered := []string{
+		filepath.Join("bin", "tool"),
+		filepath.Join("bin", "go"),
+		filepath.Join("bin", "unreadable"),
+	}
+	pkgs := []goutil.Package{{Name: "tool"}}
+	reason := func(path string) string {
+		switch filepath.Base(path) {
+		case "go":
+			return "is a command of the Go toolchain (cmd/go)"
+		case "tool":
+			t.Errorf("reason asked for a managed binary")
+		}
+		return ""
+	}
+
+	got := unmanagedTargets(filtered, pkgs, reason)
+	want := []string{"'go' is a command of the Go toolchain (cmd/go); gup does not manage it"}
+	if len(got) != len(want) || got[0] != want[0] {
+		t.Errorf("unmanagedTargets() = %q, want %q", got, want)
+	}
+}

@@ -109,6 +109,9 @@ func check(deps dependencies, p *print.Printer, cmd *cobra.Command, args []strin
 	// (see issue #296).
 	ignoreGoUpdate := opts.ignoreGoUpdate || !sel.GoVersionAvailable
 	pkgselect.WarnMissing(sel.Missing, sel.Installed, func(msg string) { p.Warn(msg) })
+	for _, msg := range sel.Unmanaged {
+		p.Warn(msg)
+	}
 
 	if len(pkgs) == 0 {
 		return handleEmptyEnvironment(p, opts.confFile, opts.jsonOut, len(args) != 0,

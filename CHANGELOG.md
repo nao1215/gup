@@ -8,6 +8,8 @@
 
 * The binary name gup expects for an import path ending in a major version suffix, such as `example.com/tool/v2`, is now `tool`, the name `go install` writes, instead of `v2`.
 
+* `gup check go` and `gup update gofmt`, when Go is installed into `$GOBIN`, used to fail with only `unable to check package: no package information`, and naming such a binary next to others dropped it without a word. gup now says why on stderr: `'go' is a command of the Go toolchain (cmd/go); gup does not manage it`, or, for a binary built with `go build main.go`, that it records no module. Exit codes are unchanged.
+
 ## [v1.11.0](https://github.com/nao1215/gup/compare/v1.10.5...v1.11.0) (2026-12-02)
 
 ### Added
