@@ -27,7 +27,7 @@ scenarios:
       # Windows leg has no shell for. gup skips dot-prefixed entries, so the
       # placeholder is invisible to any directory scan.
       - fixture:
-          file: emptybin/.keep
+          path: emptybin/.keep
           content: "placeholder so the directory exists"
       - run:
           command: gup bug-report

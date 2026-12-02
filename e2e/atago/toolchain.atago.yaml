@@ -113,7 +113,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: plain/main.go
+          path: plain/main.go
           content: |
             package main
 

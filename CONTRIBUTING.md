@@ -49,13 +49,13 @@ temp tree. It never touches your real `$HOME`, `~/.config/gup`, or `$GOBIN`, and
 needs no network access. The tests are plain-YAML specs run by
 [atago](https://github.com/nao1215/atago).
 
-The suite uses atago **v0.3.4+** features (a real-PTY step for the interactive
-`gup remove` prompt, and golden-output snapshots), so an older atago will fail to
-parse those specs. CI pins v0.26.3 via setup-atago.
+The suite is verified with atago **v0.31.0**, which CI pins via setup-atago.
+It uses a real-PTY step for the interactive `gup remove` prompt, golden-output
+snapshots, `fixture.path`, and explicit byte comparisons with `equals_bytes`.
 
 ```shell
 # Install atago once, at the version CI pins, so local runs and CI agree
-go install github.com/nao1215/atago@v0.26.3
+go install github.com/nao1215/atago@v0.31.0
 
 # Run the specs classified for this operating system
 make e2e

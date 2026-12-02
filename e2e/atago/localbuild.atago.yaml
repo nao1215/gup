@@ -19,13 +19,13 @@ scenarios:
       GOPATH: "${workdir}/gopath"
     steps:
       - fixture: &gomod
-          file: src/go.mod
+          path: src/go.mod
           content: |
             module example.com/localtool
 
             go 1.21
       - fixture: &maingo
-          file: src/main.go
+          path: src/main.go
           content: |
             package main
 

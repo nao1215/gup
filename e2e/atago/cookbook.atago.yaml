@@ -461,7 +461,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: gup.json
+          path: gup.json
           content: |
             {"schema_version":1,"packages":[{"name":"uptodate","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"}]}
       - run:

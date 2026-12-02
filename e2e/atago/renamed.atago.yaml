@@ -152,7 +152,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: import.json
+          path: import.json
           content: |
             {"schema_version":1,"packages":[{"name":"myoutdated","import_path":"gup.test/outdated","version":"v1.1.0","channel":"latest"}]}
       - run:

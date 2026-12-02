@@ -47,7 +47,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: import.json
+          path: import.json
           content: |
             {"schema_version":1,"packages":[{"name":"uptodate","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"}]}
       - run:
@@ -85,7 +85,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: import.json
+          path: import.json
           content: |
             {"schema_version":1,"packages":[{"name":"uptodate","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"}]}
       - run:
@@ -113,10 +113,10 @@ scenarios:
       TMPDIR: "${workdir}/tmp"
     steps:
       - fixture:
-          file: tmp/.keep
+          path: tmp/.keep
           content: "placeholder so the directory exists"
       - fixture:
-          file: import.json
+          path: import.json
           content: |
             {"schema_version":1,"packages":[{"name":"uptodate","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"}]}
       - run:
@@ -142,7 +142,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: bad.json
+          path: bad.json
           content: |
             {"schema_version":1,"packages":[{"name":"uptodate","import_path":"gup.test/uptodate","version":"","channel":"latest"}]}
       - run:
@@ -184,7 +184,7 @@ scenarios:
           env:
             GOBIN: "${workdir}/before"
       - fixture:
-          file: after-file
+          path: after-file
           content: "i am a file"
       - run:
           command: gup migrate "${workdir}/before" "${workdir}/after-file"
@@ -277,7 +277,7 @@ scenarios:
       - run:
           command: go install gup.test/uptodate@v1.0.0
       - fixture:
-          file: gup.json
+          path: gup.json
           content: |
             {"schema_version":1,"packages":[
               {"name":"uptodate","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"},
@@ -303,7 +303,7 @@ scenarios:
       - run:
           command: go install gup.test/outdated@v1.0.0
       - fixture:
-          file: gup.json
+          path: gup.json
           content: |
             {"schema_version":1,"packages":[{"name":"outdated","import_path":"gup.test/outdated","version":"v1.1.0","channel":"latest"}]}
       - run:
@@ -324,7 +324,7 @@ scenarios:
       - run:
           command: go install gup.test/uptodate@v1.0.0
       - fixture:
-          file: gup.json
+          path: gup.json
           content: |
             {"schema_version":1,"packages":[{"name":"uptodate","import_path":"gup.test/uptodate","version":"latest","channel":"latest"}]}
       - run:
@@ -341,7 +341,7 @@ scenarios:
       - run:
           command: go install gup.test/tagtool@v1.0.0
       - fixture:
-          file: gup.json
+          path: gup.json
           content: |
             {"schema_version":2,"packages":[{"name":"tagtool","import_path":"gup.test/tagtool","version":"v1.0.0","channel":"latest","build":{"tags":["lab"]}}]}
       - run:
@@ -365,7 +365,7 @@ scenarios:
           shell: true
           command: mv gobin/outdated gobin/myoutdated
       - fixture:
-          file: gup.json
+          path: gup.json
           content: |
             {"schema_version":1,"packages":[{"name":"myoutdated","import_path":"gup.test/outdated","version":"v1.1.0","channel":"latest"}]}
       - run:
@@ -384,7 +384,7 @@ scenarios:
       - run:
           command: go install gup.test/uptodate@v1.0.0
       - fixture:
-          file: gup.json
+          path: gup.json
           content: |
             {"schema_version":1,"packages":[{"name":"uptodate","import_path":"gup.test/uptodate","version":"v1.0.0","channel":"latest"}]}
       - run:
@@ -398,7 +398,7 @@ scenarios:
     env: *iso
     steps:
       - fixture:
-          file: gup.json
+          path: gup.json
           content: |
             {"schema_version":1,"packages":[
               {"name":"outdated","import_path":"gup.test/outdated","version":"v1.0.0","channel":"latest"},
