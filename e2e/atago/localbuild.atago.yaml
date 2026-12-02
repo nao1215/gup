@@ -1,0 +1,208 @@
+# Binaries built from local source with `go install .` record the version
+# "(devel)": there is no module version to compare with or to install again.
+# gup lists and removes them like any other binary, check and update skip them
+# instead of failing the whole run, and export warns that the entry it writes
+# (version "latest") will be fetched from the module proxy on the next import.
+#
+# Run with: make e2e
+version: "1"
+
+suite:
+  name: gup with a local build in $GOBIN (offline)
+
+scenarios:
+  - name: list shows a local build with the (devel) version
+    env: &iso
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOBIN: "${workdir}/gobin"
+      GOPATH: "${workdir}/gopath"
+    steps:
+      - fixture: &gomod
+          file: src/go.mod
+          content: |
+            module example.com/localtool
+
+            go 1.21
+      - fixture: &maingo
+          file: src/main.go
+          content: |
+            package main
+
+            func main() {}
+      - run: &install_local
+          command: go install .
+          cwd: src
+      - run:
+          command: gup list
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "localtool: example.com/localtool@(devel)"
+      - run:
+          command: gup list --json
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - { path: "$[0].name", equals: localtool }
+              - { path: "$[0].current_version", equals: "(devel)" }
+              - { path: "$[0].status", equals: installed }
+
+  - name: remove --force deletes a local build
+    env: *iso
+    steps:
+      - fixture: *gomod
+      - fixture: *maingo
+      - run: *install_local
+      - run:
+          command: gup remove --force localtool
+          stdin: "\n"
+      - assert:
+          exit_code: 0
+          file:
+            path: gobin/localtool
+            exists: false
+
+  - name: check skips a local build and still exits 0
+    env: *iso
+    steps:
+      - fixture: *gomod
+      - fixture: *maingo
+      - run: *install_local
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup check
+      - assert:
+          exit_code: 0
+          stdout:
+            contains:
+              - "skip localtool: local build (devel), no module version to check"
+              - "$ gup update outdated"
+          stderr:
+            not_contains: localtool
+
+  - name: check --json reports a local build as skipped with no newer version
+    env: *iso
+    steps:
+      - fixture: *gomod
+      - fixture: *maingo
+      - run: *install_local
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup check --json
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - { path: "$[?(@.name == 'localtool')].status", equals: skipped }
+              # latest_version equals current_version, so a caller that treats
+              # "the two versions differ" as outdated leaves it alone.
+              - { path: "$[?(@.name == 'localtool')].latest_version", equals: "(devel)" }
+              - { path: "$[?(@.name == 'outdated')].status", equals: update-available }
+
+  - name: update skips a local build, updates the rest and exits 0
+    env: *iso
+    steps:
+      - fixture: *gomod
+      - fixture: *maingo
+      - run: *install_local
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "skip localtool: local build (devel), no module version to update to"
+          stderr:
+            not_contains: localtool
+      - run:
+          command: go version -m gobin/outdated
+      - assert:
+          stdout:
+            contains: v1.1.0
+      - run:
+          command: go version -m gobin/localtool
+      - assert:
+          stdout:
+            contains: "(devel)"
+
+  - name: update names a local build explicitly and exits 0
+    env: *iso
+    steps:
+      - fixture: *gomod
+      - fixture: *maingo
+      - run: *install_local
+      - run:
+          command: gup update localtool
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "skip localtool"
+
+  - name: update --dry-run skips a local build and exits 0
+    env: *iso
+    steps:
+      - fixture: *gomod
+      - fixture: *maingo
+      - run: *install_local
+      - run:
+          command: gup update --dry-run
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "skip localtool"
+
+  - name: update --json reports a local build as skipped
+    env: *iso
+    steps:
+      - fixture: *gomod
+      - fixture: *maingo
+      - run: *install_local
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup update --json
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - { path: "$[?(@.name == 'localtool')].status", equals: skipped }
+              - { path: "$[?(@.name == 'outdated')].status", equals: updated }
+
+  - name: update --quiet counts a local build as skipped in the summary
+    env: *iso
+    steps:
+      - fixture: *gomod
+      - fixture: *maingo
+      - run: *install_local
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup update --quiet
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "gup: 1 updated, 0 up-to-date, 0 failed, 1 skipped"
+          stderr:
+            not_contains: localtool
+
+  - name: export keeps a local build as latest and warns on stderr
+    env: *iso
+    steps:
+      - fixture: *gomod
+      - fixture: *maingo
+      - run: *install_local
+      - run:
+          command: gup export --output
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - { path: "$.packages[0].name", equals: localtool }
+              - { path: "$.packages[0].version", equals: latest }
+          stderr:
+            contains: "localtool is a local build (devel)"

@@ -25,6 +25,9 @@ const (
 	// statusPinMismatch means a pinned binary's installed version differs from its
 	// pinned version, so 'gup update' would reinstall it at the pinned version.
 	statusPinMismatch = "pin-mismatch"
+	// statusSkipped means check or update left the binary alone on purpose: it
+	// is a local build ("(devel)") with no module version to compare or install.
+	statusSkipped = "skipped"
 	// statusError means the package could not be processed; see the error field.
 	statusError = "error"
 )

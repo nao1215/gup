@@ -117,6 +117,12 @@ func validPkgInfo(p *print.Printer, pkgs []goutil.Package) []goutil.Package {
 			p.Warn("can't get '" + v.Name + "' package path information. old go version binary")
 			continue
 		}
+		if isLocalBuild(v) {
+			// The entry is still written, as "latest", so that import on another
+			// machine installs the published module if there is one.
+			p.Warn(v.Name + " is a local build (devel); gup.json records it as latest, which installs " +
+				v.ImportPath + " from the module proxy, not from your local source")
+		}
 		result = append(result, goutil.Package{Name: v.Name, ImportPath: v.ImportPath, Version: v.Version, Inherited: v.Inherited})
 	}
 	return result

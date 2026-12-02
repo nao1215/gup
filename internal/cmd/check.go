@@ -149,6 +149,9 @@ func doCheckWith(deps dependencies, p *print.Printer, pkgs []goutil.Package, cpu
 		if p.IsPinned() {
 			return checkPinned(p, ignoreGoUpdate)
 		}
+		if isLocalBuild(p) {
+			return skipLocalBuild(p, skipLocalBuildCheck)
+		}
 
 		var err error
 		status := statusUpToDate
