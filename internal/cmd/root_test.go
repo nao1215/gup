@@ -283,6 +283,17 @@ func TestExecute_Check(t *testing.T) {
 	// modules over the network.
 	got := helper_runCheckWithDeps(t, stubUpdateDeps())
 
+	if runtime.GOOS == goosWindows {
+		// The Windows fixtures are local builds that record "(devel)", which
+		// check skips instead of looking up.
+		out := strings.Join(got, "\n")
+		for _, name := range []string{"skip gal.exe", "skip " + testBinPosixerExe} {
+			if !strings.Contains(out, name) {
+				t.Errorf("missing %q in check output:\n%s", name, out)
+			}
+		}
+		return
+	}
 	if !strings.Contains(got[len(got)-2], "posixer") {
 		t.Errorf("posixer package is not included in the update target: %s", got[len(got)-2])
 	}
@@ -820,9 +831,14 @@ func TestExecute_Update(t *testing.T) {
 
 	got := helper_runUpdateWithDeps(t, deps)
 
+	// The Windows fixture is a local build ("(devel)"), which update skips.
+	want := "[1/1] github.com/nao1215/gal/cmd/gal"
+	if runtime.GOOS == goosWindows {
+		want = "[1/1] skip gal.exe"
+	}
 	contain := false
 	for _, v := range got {
-		if strings.Contains(v, "[1/1] github.com/nao1215/gal/cmd/gal") {
+		if strings.Contains(v, want) {
 			contain = true
 		}
 	}
@@ -870,9 +886,14 @@ func TestExecute_Update_DryRunAndNotify(t *testing.T) {
 
 	got := helper_runUpdateWithDeps(t, deps, testFlagDryRun, testFlagNotify)
 
+	// The Windows fixture is a local build ("(devel)"), which update skips.
+	want := "[1/1] github.com/nao1215/posixer"
+	if runtime.GOOS == goosWindows {
+		want = "[1/1] skip " + testBinPosixerExe
+	}
 	contain := false
 	for _, v := range got {
-		if strings.Contains(v, "[1/1] github.com/nao1215/posixer") {
+		if strings.Contains(v, want) {
 			contain = true
 		}
 	}
