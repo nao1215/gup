@@ -1430,6 +1430,7 @@ func Test_installEnv(t *testing.T) {
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("installEnv() = %v, want %v", got, want)
 	}
+}
 
 func TestUnmanagedReason(t *testing.T) {
 	t.Run("toolchain command", func(t *testing.T) {
