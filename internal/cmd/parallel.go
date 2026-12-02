@@ -32,9 +32,10 @@ func countFormat(total int) string {
 // as an available update, so the summary totals stay consistent with the
 // per-package lines. statusError is reached only with v.err set (counted as
 // failed above), and statusInstalled is list-only, so neither needs a status
-// case here. summarizeResults is not used by other commands.
+// case here. statusSkipped (a local build) is counted on its own.
+// summarizeResults is not used by other commands.
 func summarizeResults(results []updateResult, isCheck bool) string {
-	var updated, upToDate, available, failed int
+	var updated, upToDate, available, failed, skipped int
 	for _, v := range results {
 		switch {
 		case v.err != nil:
@@ -45,12 +46,20 @@ func summarizeResults(results []updateResult, isCheck bool) string {
 			updated++
 		case v.status == statusUpToDate, v.status == statusPinned:
 			upToDate++
+		case v.status == statusSkipped:
+			skipped++
 		}
 	}
-	if isCheck {
-		return fmt.Sprintf("gup: %d update available, %d up-to-date, %d failed", available, upToDate, failed)
+	// The skipped count is appended only when there is one, so the summary of a
+	// run without local builds keeps its old shape.
+	var tail string
+	if skipped > 0 {
+		tail = fmt.Sprintf(", %d skipped", skipped)
 	}
-	return fmt.Sprintf("gup: %d updated, %d up-to-date, %d failed", updated, upToDate, failed)
+	if isCheck {
+		return fmt.Sprintf("gup: %d update available, %d up-to-date, %d failed%s", available, upToDate, failed, tail)
+	}
+	return fmt.Sprintf("gup: %d updated, %d up-to-date, %d failed%s", updated, upToDate, failed, tail)
 }
 
 // resultLineRenderer builds the per-package progress callback shared by update
@@ -62,6 +71,13 @@ func summarizeResults(results []updateResult, isCheck bool) string {
 // passed to executePackages as onResult.
 func resultLineRenderer(p *print.Printer, quiet bool, showInQuiet func(updateResult) bool, resultStr func(goutil.Package) string) func(string, updateResult) {
 	return func(prefix string, v updateResult) {
+		if v.status == statusSkipped {
+			// A skipped binary is counted in the --quiet summary, not listed.
+			if !quiet {
+				p.Info(fmt.Sprintf("%s skip %s: %s", prefix, v.pkg.Name, v.skipReason))
+			}
+			return
+		}
 		if quiet {
 			if showInQuiet(v) {
 				p.Info(fmt.Sprintf("%s (%s)", v.pkg.ImportPath, resultStr(v.pkg)))

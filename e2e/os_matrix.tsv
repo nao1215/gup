@@ -28,6 +28,7 @@ cli.atago.yaml	linux,darwin,windows
 completion.atago.yaml	linux,darwin,windows	Runs everywhere; the POSIX --install scenario carries its own skip and a Windows-only scenario covers the PowerShell install.
 consumers.atago.yaml	linux,darwin	Asserts $GOBIN file paths and exact binary names in JSON without the .exe suffix, and builds a go-less PATH with POSIX shell steps.
 cookbook.atago.yaml	linux,darwin	Asserts $GOBIN file paths without the .exe suffix, uses POSIX shell steps, and covers 'gup man', which is not registered on Windows.
+localbuild.atago.yaml	linux,darwin	Asserts $GOBIN file paths and exact binary names without the .exe suffix.
 lock.atago.yaml	linux,darwin,windows	Runs everywhere; the scenarios needing POSIX signals or symlink creation carry their own skip and reason inside the spec.
 list_remove.atago.yaml	linux,darwin	Asserts $GOBIN file paths without the .exe suffix.
 man.atago.yaml	linux,darwin	'gup man' is deliberately not registered on Windows, which has no man(1); the command under test does not exist there.

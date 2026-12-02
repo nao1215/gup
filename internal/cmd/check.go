@@ -149,6 +149,11 @@ func doCheckWith(deps dependencies, p *print.Printer, pkgs []goutil.Package, cpu
 		if p.IsPinned() {
 			return checkPinned(p, ignoreGoUpdate)
 		}
+		// After the pin: a pin names a version to install, so it applies to a
+		// local build too.
+		if isLocalBuild(p) {
+			return skipLocalBuild(p, skipLocalBuildCheck)
+		}
 
 		var err error
 		status := statusUpToDate

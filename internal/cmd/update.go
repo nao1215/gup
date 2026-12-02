@@ -307,6 +307,11 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 			}
 			return res
 		}
+		// After the pin: a pin names a version to install, so it applies to a
+		// local build too.
+		if isLocalBuild(p) {
+			return skipLocalBuild(p, skipLocalBuildUpdate)
+		}
 
 		// Collect online channel version if possible; else always update
 		shouldUpdate := true
@@ -442,7 +447,8 @@ func succeededAndRenamed(results []updateResult) ([]goutil.Package, map[string]s
 	succeededPkgs := make([]goutil.Package, 0, len(results))
 	renamedPkgs := map[string]string{} // oldName -> newName
 	for _, v := range results {
-		if v.err != nil {
+		// A skipped local build was not reinstalled, so it is not recorded.
+		if v.err != nil || v.status == statusSkipped {
 			continue
 		}
 		succeededPkgs = append(succeededPkgs, v.pkg)

@@ -275,11 +275,11 @@ wait for a current one.
 | `module_path` | Module that provides it |
 | `channel` | `latest`, `main`, `master`, or `pinned` |
 | `current_version` | Version of the installed binary |
-| `latest_version` | Empty for `list` and for pinned packages |
+| `latest_version` | Empty for `list` and for pinned packages; equal to `current_version` for a `skipped` local build |
 | `pinned_version` | Only for `channel: "pinned"` |
 | `current_go_version` | Go toolchain the binary was built with |
 | `installed_go_version` | Go toolchain on this machine; for an `updated` binary, the Go it was rebuilt with |
-| `status` | `installed`, `up-to-date`, `update-available`, `updated`, `pinned`, `pin-mismatch`, `error` |
+| `status` | `installed`, `up-to-date`, `update-available`, `updated`, `pinned`, `pin-mismatch`, `skipped`, `error` |
 | `error` | Omitted when absent |
 | `hint` | Next step for the error, when gup has one |
 
@@ -298,3 +298,12 @@ closest installed name when there is one. A name in `--exclude` that is not
 installed is ignored (with a
 "did you mean" warning on STDERR when it looks like a typo of an installed
 binary), and excluding everything leaves nothing to do.
+
+A binary built from local source with `go install .` outside a VCS checkout
+records the version `(devel)`. `check` and `update` skip such a binary with a
+`skip` line (status `skipped` in `--json`) and do not count it as a failure. A
+build inside a Git checkout records a pseudo-version instead and is looked up
+like any other binary. A pin wins over the skip: `gup pin tool@v1.2.3` on a
+local build makes `update` install v1.2.3 over it. `export` still writes it as
+`latest` and warns on STDERR, because `import` will fetch that module path
+from the proxy instead of building your source.
