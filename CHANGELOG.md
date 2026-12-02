@@ -2,7 +2,7 @@
 
 ### Fixed
 
-* `gup check` and `gup update` skip a binary built from local source with `go install .` instead of failing on it. Such a binary records the version `(devel)`, so gup asked the module proxy for a module that is usually not published, printed an error and exited 1, even when every other binary was fine. It now prints `skip <name>: local build (devel), ...`, reports `"status": "skipped"` with `latest_version` equal to `current_version` in `--json`, counts it as skipped in the `--quiet` summary, and exits 0. `gup export` still writes it as `latest` and now warns on stderr that `import` will fetch that module path instead of building the local source.
+* `gup check` and `gup update` skip a binary whose recorded version is `(devel)`, which is what `go install .` records outside a VCS checkout, instead of failing on it. For such a binary gup asked the module proxy for a module that is usually not published, printed an error and exited 1, even when every other binary was fine. It now prints `skip <name>: local build (devel), ...`, reports `"status": "skipped"` with `latest_version` equal to `current_version` in `--json`, counts it as skipped in the `--quiet` summary, and exits 0. A local build inside a Git checkout records a pseudo-version and is looked up as before, and a pinned local build is still installed at its pin. `gup export` still writes a `(devel)` binary as `latest` and now warns on stderr that `import` will fetch that module path instead of building the local source.
 
 ## [v1.11.0](https://github.com/nao1215/gup/compare/v1.10.5...v1.11.0) (2026-12-02)
 

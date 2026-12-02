@@ -307,6 +307,8 @@ func updateWithChannels(deps dependencies, pr *print.Printer, pkgs []goutil.Pack
 			}
 			return res
 		}
+		// After the pin: a pin names a version to install, so it applies to a
+		// local build too.
 		if isLocalBuild(p) {
 			return skipLocalBuild(p, skipLocalBuildUpdate)
 		}

@@ -299,8 +299,11 @@ installed is ignored (with a
 "did you mean" warning on STDERR when it looks like a typo of an installed
 binary), and excluding everything leaves nothing to do.
 
-A binary built from local source with `go install .` records the version
-`(devel)`. `check` and `update` skip it with a `skip` line (status `skipped` in
-`--json`) and do not count it as a failure. `export` still writes it as
+A binary built from local source with `go install .` outside a VCS checkout
+records the version `(devel)`. `check` and `update` skip such a binary with a
+`skip` line (status `skipped` in `--json`) and do not count it as a failure. A
+build inside a Git checkout records a pseudo-version instead and is looked up
+like any other binary. A pin wins over the skip: `gup pin tool@v1.2.3` on a
+local build makes `update` install v1.2.3 over it. `export` still writes it as
 `latest` and warns on STDERR, because `import` will fetch that module path
 from the proxy instead of building your source.
