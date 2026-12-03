@@ -1,5 +1,7 @@
 ## Unreleased
 
+## [v1.12.1](https://github.com/nao1215/gup/compare/v1.12.0...v1.12.1) (2026-12-03)
+
 ### Fixed
 
 * When `go install` fails after the go command switched to the Go release a module asks for, gup no longer tells you to upgrade Go or set `GOTOOLCHAIN=auto`. The go command prints `requires go >= 1.26.10; switching to go1.26.11` and goes on, so that line is progress, not the cause, but gup took it as a too-old toolchain and printed the toolchain hint over the real error. The hint now appears only when Go is too old and no switch happened (`GOTOOLCHAIN=local`), or when the switch failed with `toolchain not available`.
