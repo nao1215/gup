@@ -178,6 +178,13 @@ func fixtures() ([]modVersion, []branchRef, map[string][]string, map[string]stri
 		{module: "gup.test/oldtagtool", version: "v1.0.0", mainGo: taggedMain("", "oldtagtool v1.0.0"), extra: tagFiles("lab")},
 		{module: "gup.test/oldtagtool", version: "v1.1.0", mainGo: taggedMain("", "newtagtool v1.1.0"), extra: tagFiles("lab"), declares: "gup.test/newtagtool"},
 		{module: "gup.test/newtagtool", version: "v1.1.0", mainGo: taggedMain("", "newtagtool v1.1.0"), extra: tagFiles("lab")},
+		// badzip: installable at v1.0.0, but the newer @latest (v1.1.0) holds a
+		// file whose name a module zip may not contain, so "go install" rejects it
+		// with the real "malformed file path ...: invalid char" error, the way
+		// github.com/johnkerl/miller/v6 v6.23.1 fails. Drives the diagnostics e2e
+		// for the forbidden-file-name hint.
+		{module: "gup.test/badzip", version: "v1.0.0", mainGo: okMain("badzip v1.0.0")},
+		{module: "gup.test/badzip", version: "v1.1.0", mainGo: okMain("badzip v1.1.0"), extra: map[string]string{"a'b.txt": "quoted name\n"}},
 	}
 	branches := []branchRef{
 		{"gup.test/maintool", "main", "v0.0.0-20240101000000-00000000000a"},
@@ -201,6 +208,7 @@ func fixtures() ([]modVersion, []branchRef, map[string][]string, map[string]stri
 		"gup.test/oldtagtool":  {"v1.0.0", "v1.1.0"},
 		"gup.test/tagtool2":    {"v1.0.0", "v1.1.0"},
 		"gup.test/tagtool":     {"v1.0.0", "v1.1.0"},
+		"gup.test/badzip":      {"v1.0.0", "v1.1.0"},
 	}
 	// @latest version per module. The go client resolves @latest even for a
 	// branch install (deprecation lookup), so branch-only modules point @latest
@@ -219,6 +227,7 @@ func fixtures() ([]modVersion, []branchRef, map[string][]string, map[string]stri
 		"gup.test/oldtagtool":  "v1.1.0",
 		"gup.test/tagtool2":    "v1.1.0",
 		"gup.test/tagtool":     "v1.1.0",
+		"gup.test/badzip":      "v1.1.0",
 	}
 	return versions, branches, lists, latest
 }

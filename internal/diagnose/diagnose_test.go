@@ -14,6 +14,9 @@ const subResolved = "could not be resolved"
 // the several real proxy/transport wordings that funnel to it.
 const subNetwork = "Network error"
 
+// subToolchain is the substring every toolchain-too-old hint carries.
+const subToolchain = "newer Go toolchain"
+
 type hintCase struct {
 	name     string
 	err      error
@@ -93,7 +96,51 @@ func hintTestCases() []hintCase {
 		{
 			name:    "go toolchain too old",
 			err:     errors.New("can't install x:\ngo: module requires go >= 1.23 (running go 1.21.0)"),
-			wantSub: "newer Go toolchain",
+			wantSub: subToolchain,
+		},
+		{
+			// Verified against real output of a build under GOTOOLCHAIN=local
+			// whose go.mod asks for a Go release newer than the running one.
+			name:    "go toolchain too old under GOTOOLCHAIN=local",
+			err:     errors.New("can't install x:\ngo: go.mod requires go >= 1.99.0 (running go 1.26.4; GOTOOLCHAIN=local)"),
+			wantSub: subToolchain,
+		},
+		{
+			// Verified against real output: the go command tries to switch to the
+			// required release but cannot download it, so the toolchain really is
+			// the cause.
+			name: "go toolchain switch fails to download",
+			err: errors.New(`can't install x:
+go: example.com/x@v1.0.0 requires go >= 1.99.0; switching to go1.99.0
+go: downloading go1.99.0 (linux/amd64)
+go: download go1.99.0 for linux/amd64: toolchain not available`),
+			wantSub: subToolchain,
+		},
+		{
+			// Verified against real output of `gup update` for
+			// github.com/johnkerl/miller/v6/cmd/mlr (v6.23.1). The go command
+			// switched to the required toolchain on its own, then failed because
+			// the module holds file names a module zip cannot contain. The
+			// toolchain line is progress, not the cause, so the toolchain hint
+			// must not fire.
+			name: "module zip with forbidden file names after a toolchain switch",
+			err: errors.New(`mlr: can't install github.com/johnkerl/miller/v6/cmd/mlr:
+go: downloading github.com/johnkerl/miller/v6 v6.23.1
+go: github.com/johnkerl/miller/v6@v6.23.1 requires go >= 1.26.10; switching to go1.26.11
+go: downloading github.com/johnkerl/miller/v6 v6.23.1
+go: github.com/johnkerl/miller/v6/cmd/mlr@latest: create zip: test/input/prepipe-quoting/a'b.dkvp: malformed file path "test/input/prepipe-quoting/a'b.dkvp": invalid char '\''
+test/input/prepipe-quoting/a;b.dkvp: malformed file path "test/input/prepipe-quoting/a;b.dkvp": invalid char ';'`),
+			wantSub: "file names",
+		},
+		{
+			// A successful toolchain switch followed by a failure gup does not
+			// recognize: the switch line alone must not produce the toolchain
+			// hint, so no hint is printed.
+			name: "toolchain switch followed by an unrecognized failure, no hint",
+			err: errors.New(`can't install x:
+go: example.com/x@v1.0.0 requires go >= 1.26.10; switching to go1.26.11
+go: some entirely unexpected failure`),
+			wantNone: true,
 		},
 		{
 			name:    "build constraints exclude all go files",

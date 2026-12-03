@@ -52,6 +52,23 @@ func (m matcher) matches(lower string) bool {
 // "note: module requires Go 1.23" or "requires go >= 1.23".
 var goToolchainRegex = regexp.MustCompile(`requires go ?>?=? ?\d`)
 
+// toolchainSwitched is how the go command ends the requirement line when it
+// switches to the required release by itself ("requires go >= 1.26.10;
+// switching to go1.26.11"). The line then reports progress, not a failure.
+const toolchainSwitched = "; switching to go"
+
+// needsNewerToolchain reports whether a line of the lower-cased error text says
+// the running Go is too old and the go command did not switch to a newer one.
+// A failed switch is caught by the "toolchain not available" needle instead.
+func needsNewerToolchain(lower string) bool {
+	for line := range strings.SplitSeq(lower, "\n") {
+		if goToolchainRegex.MatchString(line) && !strings.Contains(line, toolchainSwitched) {
+			return true
+		}
+	}
+	return false
+}
+
 // matchers is consulted in order; keep the most specific failure modes first so
 // they win over the broader network/permission fallbacks.
 var matchers = []matcher{ //nolint:gochecknoglobals // ordered read-only diagnostic rules shared by all commands
@@ -78,8 +95,18 @@ var matchers = []matcher{ //nolint:gochecknoglobals // ordered read-only diagnos
 		hint:    "This binary was built from a local checkout (devel) and has no published module. Reinstall it from its upstream repository with `go install <importpath>@latest`.",
 	},
 	{
-		match: func(lower string) bool { return goToolchainRegex.MatchString(lower) },
-		hint:  "This module requires a newer Go toolchain. Upgrade Go, or set `GOTOOLCHAIN=auto` so the go command fetches the required version automatically.",
+		// A module version whose files have names a module zip cannot hold
+		// (quotes, semicolons, backquotes, ...) fails for everyone, with any Go
+		// release, both from the proxy and from the repository ("create zip:").
+		// It is checked before the toolchain rule because the same output often
+		// carries a toolchain switch line that is not the cause.
+		needles: []string{"malformed file path"},
+		hint:    "This module version contains file names that Go modules do not allow, so `go install` cannot fetch it with any Go release. The fix has to come from the module; until then, pin a version that installs with `gup pin <name> <version>`.",
+	},
+	{
+		needles: []string{"toolchain not available"},
+		match:   needsNewerToolchain,
+		hint:    "This module requires a newer Go toolchain. Upgrade Go, or set `GOTOOLCHAIN=auto` so the go command fetches the required version automatically.",
 	},
 	{
 		needles: []string{"build constraints exclude all go files"},
