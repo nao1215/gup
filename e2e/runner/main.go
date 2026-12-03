@@ -56,6 +56,7 @@ var warmModules = []string{
 	"gup.test/moved@v1.1.0",
 	"gup.test/replaced@v1.0.0",
 	"gup.test/replaced@v1.1.0",
+	"gup.test/badzip@v1.0.0",
 }
 
 func main() {

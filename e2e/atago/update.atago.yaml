@@ -182,6 +182,59 @@ scenarios:
               - "replace directive"
               - "go install"
 
+  - name: prints a next-step hint when the module holds forbidden file names
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/badzip@v1.0.0
+      - run:
+          command: gup update badzip
+      - assert:
+          exit_code: 1
+          stdout:
+            contains: "update binary under"
+          stderr:
+            contains:
+              - "malformed file path"
+              - "file names that Go modules do not allow"
+              - "gup pin"
+            not_contains: "newer Go toolchain"
+
+  # The go command prints "requires go >= X; switching to goY" when it fetches
+  # the release a module asks for, then goes on. That line is progress, so a
+  # later failure must not be blamed on the toolchain. A wrapper named go prints
+  # the line before the real go install, which is the output gup saw for
+  # github.com/johnkerl/miller/v6 v6.23.1; the offline proxy cannot serve a
+  # toolchain to switch to. The wrapper is a shell script, so not on Windows.
+  - name: does not blame the toolchain after the go command switched to one
+    env: *iso
+    skip:
+      os: windows
+    steps:
+      - run:
+          command: go install gup.test/badzip@v1.0.0
+      - fixture:
+          path: fakego/go
+          content: |
+            #!/bin/sh
+            if [ "$1" = install ]; then
+              echo "go: gup.test/badzip@v1.1.0 requires go >= 1.21.1; switching to go1.21.2" >&2
+            fi
+            exec "$REAL_GO" "$@"
+      - run:
+          command: chmod +x fakego/go
+      - run:
+          shell: true
+          command: REAL_GO="$(command -v go)" PATH="$PWD/fakego:$PATH" gup update badzip
+      - assert:
+          exit_code: 1
+          stderr:
+            contains:
+              - "switching to go1.21.2"
+              - "malformed file path"
+              - "file names that Go modules do not allow"
+            not_contains: "newer Go toolchain"
+
   - name: --dry-run reports the update but leaves the installed binary untouched
     env: *iso
     steps:

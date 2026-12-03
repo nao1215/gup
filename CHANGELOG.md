@@ -1,5 +1,11 @@
 ## Unreleased
 
+### Fixed
+
+* When `go install` fails after the go command switched to the Go release a module asks for, gup no longer tells you to upgrade Go or set `GOTOOLCHAIN=auto`. The go command prints `requires go >= 1.26.10; switching to go1.26.11` and goes on, so that line is progress, not the cause, but gup took it as a too-old toolchain and printed the toolchain hint over the real error. The hint now appears only when Go is too old and no switch happened (`GOTOOLCHAIN=local`), or when the switch failed with `toolchain not available`.
+
+* A module version holding file names that Go modules do not allow (a quote, semicolon or backquote, reported as `malformed file path ... invalid char`) gets its own hint: no Go release can install that version, and `gup pin` keeps the tool on one that installs until the module is fixed. Before, this failure got either no hint or the toolchain hint above.
+
 ## [v1.12.0](https://github.com/nao1215/gup/compare/v1.11.0...v1.12.0) (2026-12-02)
 
 ### Fixed
