@@ -26,9 +26,10 @@ type GoPaths struct {
 
 // NewGoPaths return GoPaths instance.
 func NewGoPaths() *GoPaths {
+	gobin, gopath := goPaths()
 	return &GoPaths{
-		GOBIN:  goBin(),
-		GOPATH: goPath(),
+		GOBIN:  gobin,
+		GOPATH: gopath,
 	}
 }
 

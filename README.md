@@ -306,6 +306,8 @@ go: gup.test/moved/cmd/tool@latest: module gup.test/moved@latest found (v1.1.0),
 gup:HINT : The module no longer provides this command at its import path. The project likely moved to a new major version (e.g. a `/v2` module path) or relocated the command; check its current install instructions and reinstall with the new path.
 ```
 
+When the go command fails with `cannot find GOROOT directory` or `does not match go tool version`, the hint points at `GOROOT`. A value left in your shell after upgrading Go (with Homebrew, for example) keeps the go command on the old installation; unset it, or set it to the Go you use now.
+
 ### Export and import the tool set
 `gup export` writes each tool's import path, version, and update channel to `gup.json`, and `gup import` installs that set on another machine. The schema and the lookup order are in the [reference](https://nao1215.github.io/gup/reference/#gupjson).
 

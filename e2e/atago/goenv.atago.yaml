@@ -1,0 +1,194 @@
+# Where gup looks for binaries when the install directory is not a plain
+# $GOBIN in the environment.
+#
+# GOPATH may be a list (`go help gopath`): entries are separated by ':' on Unix
+# and ';' on Windows, and `go install` writes into the bin directory of the
+# first entry. gup used to append "bin" to the whole list, looked at a
+# directory that does not exist, and reported that nothing was installed.
+#
+# GOBIN may also live in the file `go env -w` writes. gup used to read GOBIN
+# from the environment only, so it fell back to $GOPATH/bin and missed every
+# binary there. Now that gup sees that GOBIN, `gup update --dry-run` has to
+# redirect GOBIN rather than GOPATH, or go install would keep writing into the
+# real one.
+#
+# Every scenario points GOENV at a file in its own workdir so `go env -w` never
+# touches the developer's real go env file, and clears GOBIN so the inherited
+# environment cannot decide the answer. The list separator differs by OS, so
+# the GOPATH-list scenarios come in a POSIX and a Windows variant.
+# Run with: make e2e
+version: "1"
+
+suite:
+  name: gup with a GOPATH list and a go env -w GOBIN (offline)
+
+scenarios:
+  - name: a GOPATH list installs into, lists, updates and removes from the first entry
+    skip:
+      os: windows
+    env: &gopath_list
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOENV: "${workdir}/goenv"
+      GOBIN: ""
+      GOPATH: "${workdir}/first:${workdir}/second"
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup list
+      - assert:
+          exit_code: 0
+          stdout:
+            contains:
+              - outdated
+              - gup.test/outdated
+          stderr:
+            not_contains: no binaries are installed
+      - run:
+          command: gup update outdated
+      - assert:
+          exit_code: 0
+          file:
+            path: second/bin/outdated
+            exists: false
+      - run:
+          command: go version -m first/bin/outdated
+      - assert:
+          stdout:
+            contains: v1.1.0
+      - run:
+          command: gup remove --force outdated
+          stdin: "\n"
+      - assert:
+          exit_code: 0
+          file:
+            path: first/bin/outdated
+            exists: false
+
+  - name: a GOPATH list separated by semicolons on Windows uses the first entry
+    only:
+      os: windows
+    env:
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOENV: "${workdir}/goenv"
+      GOBIN: ""
+      GOPATH: "${workdir}/first;${workdir}/second"
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup list
+      - assert:
+          exit_code: 0
+          stdout:
+            contains:
+              - outdated
+              - gup.test/outdated
+          stderr:
+            not_contains: no binaries are installed
+      - run:
+          command: gup update outdated
+      - assert:
+          exit_code: 0
+          file:
+            path: second/bin/outdated.exe
+            exists: false
+      - run:
+          command: go version -m first/bin/outdated.exe
+      - assert:
+          stdout:
+            contains: v1.1.0
+      - run:
+          command: gup remove --force outdated
+          stdin: "\n"
+      - assert:
+          exit_code: 0
+          file:
+            path: first/bin/outdated.exe
+            exists: false
+
+  - name: a GOBIN written with go env -w is listed, updated and removed
+    env: &goenv_gobin
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOENV: "${workdir}/goenv"
+      GOBIN: ""
+      GOPATH: "${workdir}/gopath"
+    steps:
+      - run:
+          command: go env -w GOBIN=${workdir}/written
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup list
+      - assert:
+          exit_code: 0
+          stdout:
+            contains:
+              - outdated
+              - gup.test/outdated
+          stderr:
+            not_contains: no binaries are installed
+      - run:
+          command: gup update outdated
+      - assert:
+          exit_code: 0
+          dir:
+            path: gopath/bin
+            exists: false
+      - run:
+          command: gup list --json
+      - assert:
+          stdout:
+            json:
+              path: "$[0].current_version"
+              equals: v1.1.0
+      - run:
+          command: gup remove --force outdated
+          stdin: "\n"
+      - assert:
+          exit_code: 0
+      - run:
+          command: gup list --json
+      - assert:
+          stdout:
+            contains: "[]"
+
+  - name: --dry-run leaves the binaries in a go env -w GOBIN untouched
+    env: *goenv_gobin
+    steps:
+      - run:
+          command: go env -w GOBIN=${workdir}/written
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup update --dry-run outdated
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: outdated
+      - run:
+          command: gup list --json
+      - assert:
+          stdout:
+            json:
+              path: "$[0].current_version"
+              equals: v1.0.0
+
+  - name: GOBIN in the environment wins over the one written with go env -w
+    env: *goenv_gobin
+    steps:
+      - run:
+          command: go env -w GOBIN=${workdir}/written
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: gup list
+          env:
+            GOBIN: "${workdir}/fromenv"
+      - assert:
+          exit_code: 0
+          stderr:
+            contains: no binaries are installed

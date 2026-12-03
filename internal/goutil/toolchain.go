@@ -1,8 +1,8 @@
 package goutil
 
 import (
-	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -77,28 +77,22 @@ func cachedGoToolchainSetting(ctx context.Context) (toolchainSetting, error) {
 	return s, nil
 }
 
-// readGoToolchainSetting runs "go env GOTOOLCHAIN GOVERSION" under ctx, so the
-// install timeout also bounds it: with GOTOOLCHAIN naming a toolchain that is not
-// installed, the go command downloads it before it can answer. It runs in the
-// temporary directory so a go.mod in the working directory cannot switch the go
-// command to another toolchain and report that toolchain's version instead.
+// readGoToolchainSetting reads GOTOOLCHAIN and GOVERSION from go env under ctx,
+// so the install timeout also bounds it: with GOTOOLCHAIN naming a toolchain
+// that is not installed, the go command downloads it before it can answer. It
+// runs in the temporary directory so a go.mod in the working directory cannot
+// switch the go command to another toolchain and report that toolchain's
+// version instead.
 func readGoToolchainSetting(ctx context.Context) (toolchainSetting, error) {
-	var stdout, stderr bytes.Buffer
-	cmd := goCommandContext(ctx, "env", envGoToolchain, "GOVERSION")
-	cmd.Dir = os.TempDir()
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return toolchainSetting{}, fmt.Errorf("can't read GOTOOLCHAIN:\n%s", stderr.String())
+	env, err := readGoEnv(ctx, nil, os.TempDir(), envGoToolchain, "GOVERSION")
+	if err != nil {
+		return toolchainSetting{}, fmt.Errorf("can't read GOTOOLCHAIN: %w", err)
 	}
-	goToolchain, goVersion, ok := strings.Cut(strings.TrimSpace(stdout.String()), "\n")
-	if !ok || strings.Contains(goVersion, "\n") {
-		return toolchainSetting{}, fmt.Errorf("unexpected 'go env' output %q", stdout.String())
+	goVersion, ok := env["GOVERSION"]
+	if !ok {
+		return toolchainSetting{}, errors.New("go env did not report GOVERSION")
 	}
-	return toolchainSetting{
-		goToolchain: strings.TrimSpace(goToolchain),
-		goVersion:   strings.TrimSpace(goVersion),
-	}, nil
+	return toolchainSetting{goToolchain: env[envGoToolchain], goVersion: goVersion}, nil
 }
 
 // goToolchainEnv returns the GOTOOLCHAIN value "go install" must run with so

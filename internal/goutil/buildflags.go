@@ -2,7 +2,6 @@ package goutil
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"runtime/debug"
@@ -289,14 +288,6 @@ func inheritedBuild(ctx context.Context, importPath string) *inheritAttempt {
 	return a
 }
 
-// goEnvForInherit is the part of `go env` that decides which recorded flags
-// still apply.
-type goEnvForInherit struct {
-	GOFLAGS string
-	GOOS    string
-	GOARCH  string
-}
-
 // inheritedArgs returns the flags to add to `go install`, or nil when none
 // apply. It asks the go command, with the same environment the install will
 // use, for the effective GOFLAGS (environment and `go env -w`) and target:
@@ -308,22 +299,14 @@ type goEnvForInherit struct {
 //
 // Any failure to read or parse the environment means "no flags".
 func inheritedArgs(ctx context.Context, b *InheritedBuild, env []string) []string {
-	probe := goCommandContext(ctx, "env", "-json", "GOFLAGS", "GOOS", "GOARCH")
-	if env != nil {
-		probe.Env = env
-	}
-	out, err := probe.Output()
+	cur, err := readGoEnv(ctx, env, "", "GOFLAGS", "GOOS", "GOARCH")
 	if err != nil {
 		return nil
 	}
-	var cur goEnvForInherit
-	if err := json.Unmarshal(out, &cur); err != nil {
+	if b.goos != "" && (cur["GOOS"] != b.goos || cur["GOARCH"] != b.goarch) {
 		return nil
 	}
-	if b.goos != "" && (cur.GOOS != b.goos || cur.GOARCH != b.goarch) {
-		return nil
-	}
-	named, ok := goflagsNames(cur.GOFLAGS)
+	named, ok := goflagsNames(cur["GOFLAGS"])
 	if !ok {
 		return nil
 	}

@@ -14,6 +14,9 @@ const subResolved = "could not be resolved"
 // the several real proxy/transport wordings that funnel to it.
 const subNetwork = "Network error"
 
+// subGoroot is the substring the stale-GOROOT hint carries.
+const subGoroot = "unset GOROOT"
+
 // subToolchain is the substring every toolchain-too-old hint carries.
 const subToolchain = "newer Go toolchain"
 
@@ -64,6 +67,20 @@ func hintTestCases() []hintCase {
 			name:    "no required module provides package",
 			err:     errors.New("go: example.com/no/such/pkg@latest: no required module provides package example.com/no/such/pkg; to add it:\n\tgo get example.com/no/such/pkg"),
 			wantSub: "new major version",
+		},
+		{
+			// Verified against real output of `gup update` with GOROOT pointing at
+			// a Go installation that was removed by an upgrade.
+			name:    "stale GOROOT that no longer exists",
+			err:     errors.New("can't check golang.org/x/example/hello:\ngo: cannot find GOROOT directory: /opt/homebrew/Cellar/go/1.21.0/libexec"),
+			wantSub: subGoroot,
+		},
+		{
+			// Verified against real output of `go install` run by go1.26.4 with
+			// GOROOT still pointing at a go1.25.3 installation.
+			name:    "stale GOROOT of an older Go",
+			err:     errors.New("can't install golang.org/x/example/hello:\n# encoding\ncompile: version \"go1.25.3\" does not match go tool version \"go1.26.4\""),
+			wantSub: subGoroot,
 		},
 		{
 			name:    "not installed by go install",

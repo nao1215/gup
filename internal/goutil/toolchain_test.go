@@ -164,7 +164,7 @@ func withEchoToolchainHelper(t *testing.T) {
 }
 
 func TestReadGoToolchainSetting(t *testing.T) {
-	withHelperProcess(t, helperProcessConfig{stdout: "auto\ngo1.26.4\n"})
+	withHelperProcess(t, helperProcessConfig{stdout: `{"GOTOOLCHAIN":"auto","GOVERSION":"go1.26.4"}`})
 	got, err := readGoToolchainSetting(context.Background())
 	if err != nil {
 		t.Fatalf("readGoToolchainSetting() unexpected error: %v", err)
@@ -185,7 +185,13 @@ func TestReadGoToolchainSetting_errors(t *testing.T) {
 	t.Run("unexpected output", func(t *testing.T) {
 		withHelperProcess(t, helperProcessConfig{stdout: "auto\n"})
 		if _, err := readGoToolchainSetting(context.Background()); err == nil {
-			t.Error("want an error for a one-line output")
+			t.Error("want an error for output that is not JSON")
+		}
+	})
+	t.Run("no GOVERSION", func(t *testing.T) {
+		withHelperProcess(t, helperProcessConfig{stdout: `{"GOTOOLCHAIN":"auto"}`})
+		if _, err := readGoToolchainSetting(context.Background()); err == nil {
+			t.Error("want an error when GOVERSION is missing")
 		}
 	})
 }
@@ -226,7 +232,7 @@ func TestCachedGoToolchainSetting_doesNotCacheFailures(t *testing.T) {
 		t.Fatal("want the failed read reported")
 	}
 
-	withHelperProcess(t, helperProcessConfig{stdout: toolchainAuto + "\n" + goVer1264 + "\n"})
+	withHelperProcess(t, helperProcessConfig{stdout: `{"GOTOOLCHAIN":"` + toolchainAuto + `","GOVERSION":"` + goVer1264 + `"}`})
 	got, err := cachedGoToolchainSetting(context.Background())
 	if err != nil {
 		t.Fatalf("a failed read must not be cached; the retry failed: %v", err)
@@ -248,7 +254,7 @@ func TestInstallWithContext_timeoutWhileReadingSetting(t *testing.T) {
 	defer cancel()
 	<-ctx.Done()
 
-	withHelperProcess(t, helperProcessConfig{stdout: toolchainAuto + "\n" + goVer1264 + "\n"})
+	withHelperProcess(t, helperProcessConfig{stdout: `{"GOTOOLCHAIN":"` + toolchainAuto + `","GOVERSION":"` + goVer1264 + `"}`})
 	err := InstallWithContext(WithMinGoToolchain(ctx, goVer1266), "github.com/example/tool", "latest")
 	if err == nil || !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("InstallWithContext() error = %v, want the --timeout message", err)

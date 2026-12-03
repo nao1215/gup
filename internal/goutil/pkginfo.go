@@ -4,12 +4,8 @@ import (
 	"bytes"
 	"context"
 	"debug/buildinfo"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"go/build"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -20,38 +16,6 @@ import (
 )
 
 var goVersionRegex = regexp.MustCompile(`(^|\s)(go[1-9]\S+)`)
-
-// goPath return GOPATH environment variable.
-func goPath() string {
-	gopath := os.Getenv(keyGoPath)
-	if gopath != "" {
-		return gopath
-	}
-	out, err := exec.CommandContext(context.Background(), goExe, "env", keyGoPath).Output()
-	if err == nil {
-		return strings.TrimSpace(string(out))
-	}
-	return build.Default.GOPATH
-}
-
-// goBin return GOBIN environment variable.
-func goBin() string {
-	return os.Getenv(keyGoBin)
-}
-
-// GoBin return $GOPATH/bin directory path.
-func GoBin() (string, error) {
-	goBin := goBin()
-	if goBin != "" {
-		return goBin, nil
-	}
-
-	goPath := goPath()
-	if goPath == "" {
-		return "", errors.New("$GOPATH is not set")
-	}
-	return filepath.Join(goPath, "bin"), nil
-}
 
 // BinaryPathList return list of binary paths.
 func BinaryPathList(path string) ([]string, error) {
@@ -179,7 +143,7 @@ func InstalledBuild(path string) (Installed, bool) {
 // environment, which GOOS, GOARCH, the CPU level variables and `go env -w` may
 // change.
 func InstallTarget(ctx context.Context) (BuildTarget, error) {
-	args := []string{"env", "-json", "GOOS", "GOARCH"}
+	args := []string{"GOOS", "GOARCH"}
 	seen := map[string]bool{}
 	for _, v := range archLevelVar {
 		if !seen[v] {
@@ -187,13 +151,9 @@ func InstallTarget(ctx context.Context) (BuildTarget, error) {
 			args = append(args, v)
 		}
 	}
-	out, err := goCommandContext(ctx, args...).Output()
+	env, err := readGoEnv(ctx, nil, "", args...)
 	if err != nil {
-		return BuildTarget{}, fmt.Errorf("can't read the build target from go env: %w", err)
-	}
-	var env map[string]string
-	if err := json.Unmarshal(out, &env); err != nil {
-		return BuildTarget{}, fmt.Errorf("can't parse go env output: %w", err)
+		return BuildTarget{}, fmt.Errorf("can't read the build target: %w", err)
 	}
 	return BuildTarget{GOOS: env["GOOS"], GOARCH: env["GOARCH"], Level: env[archLevelVar[env["GOARCH"]]]}, nil
 }

@@ -305,17 +305,9 @@ func TestGetPackageVersion_getting_error_from_gobin(t *testing.T) {
 	t.Setenv("GOBIN", "")
 	t.Setenv("GOPATH", "")
 
-	// Backup and defer restore
-	oldKeyGoPath := keyGoPath
-	defer func() {
-		keyGoPath = oldKeyGoPath
-	}()
-
-	// Mock the value
-	keyGoPath = t.Name()
-
-	// Setting GOBIN, GOPATH and build.Default.GOPATH to empty string
-	// should be an error internally and return "unknown" as a version.
+	// go env reports neither GOBIN nor GOPATH, so there is no $GOBIN to read
+	// and GetPackageVersion returns "unknown" as a version.
+	withHelperProcess(t, helperProcessConfig{stdout: `{}`})
 	got := GetPackageVersion(".")
 
 	want := "unknown"
@@ -346,14 +338,8 @@ func TestGoBin_gobin_and_gopath_is_empty(t *testing.T) {
 	t.Setenv("GOBIN", "")
 	t.Setenv("GOPATH", "")
 
-	// Backup and defer restore
-	oldKeyGoPath := keyGoPath
-	defer func() {
-		keyGoPath = oldKeyGoPath
-	}()
-
-	// Mock the value
-	keyGoPath = t.Name()
+	// go env reports neither GOBIN nor GOPATH (none set with go env -w either).
+	withHelperProcess(t, helperProcessConfig{stdout: `{}`})
 
 	wantContain := "$GOPATH is not set"
 	result, got := GoBin()
