@@ -207,6 +207,9 @@ func TestNewGoPaths_goEnvWrittenGOBIN(t *testing.T) {
 	if err := gp.EndDryRunMode(); err != nil {
 		t.Fatalf("EndDryRunMode() unexpected error: %v", err)
 	}
+	if got := os.Getenv(keyGoBin); got != "" {
+		t.Errorf("GOBIN after dry run = %q, want the empty value it had before", got)
+	}
 }
 
 func TestReadGoEnv(t *testing.T) {

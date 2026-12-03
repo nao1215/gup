@@ -4,7 +4,7 @@
 
 * gup now finds binaries when `GOPATH` lists more than one directory. `go install` writes into the `bin` directory of the first entry, but gup appended `bin` to the whole list (`/a:/b/bin`), so `gup list` said no binaries were installed and `update` and `remove` could not find any. gup now uses the first entry, skipping empty ones, with `:` as the separator on Unix and `;` on Windows.
 
-* gup now reads a `GOBIN` set with `go env -w GOBIN=...`. It used to check the `GOBIN` environment variable only, fall back to `$GOPATH/bin`, and miss every binary that `go install` had put in the configured directory. The environment still comes first, as it does for the go command. `gup update --dry-run` now also redirects that `GOBIN` to its scratch directory, so the dry run cannot write into it.
+* gup now reads a `GOBIN` set with `go env -w GOBIN=...`. It used to check the `GOBIN` environment variable only, fall back to `$GOPATH/bin`, and miss every binary that `go install` had put in the configured directory. The environment still comes first, as it does for the go command. `gup update --dry-run` now always points `GOBIN` at its scratch directory, so a configured `GOBIN` cannot receive the dry run's binaries, and afterwards it restores `GOBIN` and `GOPATH` exactly as they were, unset ones included.
 
 * When the go command fails because `GOROOT` points at a Go installation it does not belong to (`cannot find GOROOT directory`, or `compile: version "go1.25.3" does not match go tool version "go1.26.4"`), `gup update` and `gup check` add a hint, also in the `--json` `hint` field: a `GOROOT` left in the shell after upgrading Go is the usual cause, so unset it or point it at the current Go.
 

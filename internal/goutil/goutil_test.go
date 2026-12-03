@@ -748,68 +748,37 @@ func TestNormalizeUpdateChannel(t *testing.T) {
 //	Type: GoPaths
 // ----------------------------------------------------------------------------
 
-func TestGoPaths_EndDryRunMode_fail_if_key_not_set(t *testing.T) {
-	// Backup and defer restore
-	oldKeyGoBin := keyGoBin
-	oldKeyGoPath := keyGoPath
-	defer func() {
-		keyGoBin = oldKeyGoBin
-		keyGoPath = oldKeyGoPath
-	}()
+// TestGoPaths_EndDryRunMode_restores_unset_variables verifies that dry run
+// leaves the environment as it found it: a variable that was not set before is
+// unset again, rather than set to the directory gup resolved.
+func TestGoPaths_EndDryRunMode_restores_unset_variables(t *testing.T) {
+	gopath := filepath.Join(t.TempDir(), "gopath")
+	t.Setenv("GOBIN", "")
+	t.Setenv("GOPATH", gopath)
+	if err := os.Unsetenv("GOBIN"); err != nil {
+		t.Fatal(err)
+	}
 
-	// Mock the key name of the environment variable as empty
-	keyGoBin = ""
-	keyGoPath = ""
-
-	for i, tt := range []struct {
-		name         string
-		expectErrMsg string
-		reasonErr    string
-		tmpGOBIN     string
-		tmpGOPATH    string
-	}{
-		{
-			name:         "case GOBIN and GOPATH are empty",
-			expectErrMsg: "$GOPATH and $GOBIN is not set",
-			reasonErr:    "it should be error if both field GOBIN and GOPATH is empty and env key is not set",
-			tmpGOBIN:     "", tmpGOPATH: "",
-		},
-		{
-			name:         "case GOBIN is not empty",
-			expectErrMsg: "failed to set GOBIN to env variable",
-			reasonErr:    "it should be error if field GOBIN is not empty but env key is not set",
-			tmpGOBIN:     "dummy", tmpGOPATH: "",
-		},
-		{
-			name:         "case GOPATH is not empty",
-			expectErrMsg: "failed to set GOPATH to env variable",
-			reasonErr:    "it should be error if field GOPATH is not empty but env key is not set",
-			tmpGOBIN:     "", tmpGOPATH: "dummy",
-		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			gp := GoPaths{
-				GOBIN:  tt.tmpGOBIN,
-				GOPATH: tt.tmpGOPATH,
-			}
-
-			err := gp.EndDryRunMode()
-
-			// Require to be error
-			if err == nil {
-				t.Fatalf("case #%v: EndDryRunMode() should return error. got: nil", i+1)
-			}
-
-			// Assert to contain the expected error message
-			wantContain := tt.expectErrMsg
-			got := err.Error()
-
-			if !strings.Contains(got, wantContain) {
-				t.Errorf("case #%v: %v. got: %v, want: %v",
-					i+1, tt.reasonErr, got, wantContain,
-				)
-			}
-		})
+	gp := GoPaths{GOPATH: gopath}
+	if err := gp.StartDryRunMode(); err != nil {
+		t.Fatalf("StartDryRunMode() unexpected error: %v", err)
+	}
+	if got := os.Getenv("GOPATH"); got != gp.TmpPath {
+		t.Errorf("GOPATH during dry run = %q, want %q", got, gp.TmpPath)
+	}
+	// GOBIN is set as well, so a GOBIN written with go env -w cannot take the
+	// binaries during the dry run.
+	if got, want := os.Getenv("GOBIN"), filepath.Join(gp.TmpPath, "bin"); got != want {
+		t.Errorf("GOBIN during dry run = %q, want %q", got, want)
+	}
+	if err := gp.EndDryRunMode(); err != nil {
+		t.Fatalf("EndDryRunMode() unexpected error: %v", err)
+	}
+	if v, ok := os.LookupEnv("GOBIN"); ok {
+		t.Errorf("GOBIN after dry run = %q, want it unset as before", v)
+	}
+	if got := os.Getenv("GOPATH"); got != gopath {
+		t.Errorf("GOPATH after dry run = %q, want %q", got, gopath)
 	}
 }
 
@@ -847,24 +816,20 @@ func TestGoPaths_EndDryRunMode_fail_to_remove_temp_dir(t *testing.T) {
 // #297 fix: when restoring the env variable fails, the temporary directory must
 // still be removed instead of being leaked.
 func TestGoPaths_EndDryRunMode_removesTmpDir_even_if_restore_fails(t *testing.T) {
-	oldKeyGoBin := keyGoBin
-	defer func() { keyGoBin = oldKeyGoBin }()
-	// An empty key name makes os.Setenv fail, so the env restore errors out.
-	keyGoBin = ""
-
 	// A real temporary directory that EndDryRunMode is expected to remove.
 	tmpDir := filepath.Join(t.TempDir(), "dryrun")
 	if err := os.MkdirAll(tmpDir, 0o750); err != nil {
 		t.Fatalf("failed to set up temp dir: %v", err)
 	}
 
-	gp := GoPaths{GOBIN: "dummy", TmpPath: tmpDir}
+	// An empty key name makes os.Setenv fail, so the env restore errors out.
+	gp := GoPaths{GOBIN: "dummy", TmpPath: tmpDir, saved: []savedEnv{{key: "", value: "dummy", set: true}}}
 
 	err := gp.EndDryRunMode()
 	if err == nil {
 		t.Fatal("EndDryRunMode() should return error when env restore fails. got: nil")
 	}
-	if !strings.Contains(err.Error(), "failed to set GOBIN to env variable") {
+	if !strings.Contains(err.Error(), "failed to restore env variable") {
 		t.Errorf("error should report the restore failure. got: %v", err)
 	}
 
@@ -983,18 +948,15 @@ func helper_chmodWritableOnCleanup(t *testing.T, root string) {
 // both the env restore and the temp-dir removal fail, the returned error
 // reports both problems.
 func TestGoPaths_EndDryRunMode_joins_restore_and_remove_errors(t *testing.T) {
-	oldKeyGoBin := keyGoBin
-	defer func() { keyGoBin = oldKeyGoBin }()
-	keyGoBin = "" // env restore fails
-
-	gp := GoPaths{GOBIN: "dummy", TmpPath: "."} // os.RemoveAll(".") fails
+	// An empty key name makes the env restore fail; os.RemoveAll(".") fails too.
+	gp := GoPaths{GOBIN: "dummy", TmpPath: ".", saved: []savedEnv{{key: "", value: "dummy", set: true}}}
 
 	err := gp.EndDryRunMode()
 	if err == nil {
 		t.Fatal("EndDryRunMode() should return error when both restore and removal fail. got: nil")
 	}
 	got := err.Error()
-	if !strings.Contains(got, "failed to set GOBIN to env variable") {
+	if !strings.Contains(got, "failed to restore env variable") {
 		t.Errorf("joined error should report the restore failure. got: %v", got)
 	}
 	if !strings.Contains(got, "temporary directory for dry run remains") {

@@ -44,7 +44,9 @@ func goPaths() (gobin, gopath string) {
 	if gobin != "" && gopath != "" {
 		return gobin, gopath
 	}
-	env, err := readGoEnv(context.Background(), nil, "", keyGoBin, keyGoPath)
+	// The temporary directory keeps a go.mod in the working directory from
+	// switching the go command to another toolchain just to answer.
+	env, err := readGoEnv(context.Background(), nil, os.TempDir(), keyGoBin, keyGoPath)
 	if err != nil {
 		if gopath == "" {
 			gopath = build.Default.GOPATH
