@@ -1,5 +1,7 @@
 ## Unreleased
 
+## [v1.12.2](https://github.com/nao1215/gup/compare/v1.12.1...v1.12.2) (2026-12-04)
+
 ### Fixed
 
 * gup now finds binaries when `GOPATH` lists more than one directory. `go install` writes into the `bin` directory of the first entry, but gup appended `bin` to the whole list (`/a:/b/bin`), so `gup list` said no binaries were installed and `update` and `remove` could not find any. gup now uses the first entry, skipping empty ones, with `:` as the separator on Unix and `;` on Windows.
