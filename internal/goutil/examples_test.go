@@ -32,6 +32,8 @@ func ExampleBinaryPathList() {
 		"channel_test.go",
 		"differential_test.go",
 		"examples_test.go",
+		"goenv.go",
+		"goenv_test.go",
 		"goutil.go",
 		"goutil_test.go",
 		"helperprocess_test.go",

@@ -73,6 +73,14 @@ func needsNewerToolchain(lower string) bool {
 // they win over the broader network/permission fallbacks.
 var matchers = []matcher{ //nolint:gochecknoglobals // ordered read-only diagnostic rules shared by all commands
 	{
+		// The go command reads GOROOT from the environment before anything else.
+		// A GOROOT exported for an older Go keeps pointing at that release after
+		// Go is upgraded: once the old directory is gone every go command fails,
+		// and while it is still there builds mix the two releases.
+		needles: []string{"cannot find goroot directory", "does not match go tool version"},
+		hint:    "The go command is running with a GOROOT that does not belong to it. A GOROOT left in your shell after upgrading Go (for example with Homebrew) is the usual cause: unset GOROOT or point it at the Go you use now, then run gup again.",
+	},
+	{
 		needles: []string{"is not installed by 'go install'"},
 		hint:    "This binary has no embedded module path. Reinstall it once with `go install <importpath>@latest` so gup can manage it, then run gup again.",
 	},

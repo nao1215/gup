@@ -29,6 +29,7 @@ completion.atago.yaml	linux,darwin,windows	Runs everywhere; the POSIX --install 
 consumers.atago.yaml	linux,darwin	Asserts $GOBIN file paths and exact binary names in JSON without the .exe suffix, and builds a go-less PATH with POSIX shell steps.
 cookbook.atago.yaml	linux,darwin	Asserts $GOBIN file paths without the .exe suffix, uses POSIX shell steps, and covers 'gup man', which is not registered on Windows.
 exitcodes.atago.yaml	linux,darwin,windows
+goenv.atago.yaml	linux,darwin,windows	Runs everywhere; the GOPATH-list scenario has a POSIX and a Windows variant because the list separator differs.
 failures.atago.yaml	linux,darwin	Asserts $GOBIN file paths and exact binary names without the .exe suffix.
 list_remove.atago.yaml	linux,darwin	Asserts $GOBIN file paths without the .exe suffix.
 localbuild.atago.yaml	linux,darwin	Asserts $GOBIN file paths and exact binary names without the .exe suffix.
