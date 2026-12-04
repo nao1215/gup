@@ -55,7 +55,7 @@ dotfiles.
 go install github.com/nao1215/gup@latest
 ```
 
-Homebrew, winget, mise, nix, aqua, the AUR, and prebuilt packages are on the
+Homebrew, winget, Scoop, mise, nix, aqua, the AUR, and prebuilt packages are on the
 [install page](/install/).
 
 ## Integrations

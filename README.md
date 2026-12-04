@@ -44,7 +44,7 @@ Unit tests run on GitHub Actions for:
 Unit tests run on Go 1.26 and 1.27. Building from source needs Go 1.26 or newer. The release binaries are built with the latest Go 1.27 patch release, so on macOS they need macOS 13 Ventura or newer.
 
 ## How to install
-gup is in homebrew-core, winget, the mise and aqua registries, nixpkgs, and the AUR. You can also use `go install` or a prebuilt package from the release page.
+gup is in homebrew-core, winget, the nao1215 Scoop bucket, the mise and aqua registries, nixpkgs, and the AUR. You can also use `go install` or a prebuilt package from the release page.
 
 ### Use "go install"
 You need [Go](https://go.dev/doc/install) 1.26 or newer. On an older Go, use a prebuilt binary or a package below.
@@ -65,6 +65,18 @@ brew install nao1215/tap/gup
 ### Use winget (Windows)
 ```shell
 winget install --id nao1215.gup
+```
+
+### Use Scoop (Windows)
+gup v1.9.0 and v1.9.1 had a bucket of the same name in the gup repository. If you added that one, remove it first:
+```shell
+scoop bucket rm nao1215
+```
+```shell
+scoop bucket add nao1215 https://github.com/nao1215/scoop-bucket
+```
+```shell
+scoop install gup
 ```
 
 ### Use mise-en-place
