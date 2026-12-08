@@ -48,11 +48,8 @@ jobs:
       # The offline E2E suite drives the real CLI through atago; it builds a
       # `go build -cover` gup and collects its covdata via GOCOVERDIR.
       - name: Install atago
+        # Installs the latest atago release, so the specs follow atago as it evolves.
         uses: nao1215/setup-atago@e573acee4be10bbfc6089f3319cb406918d566fa # v0.1.6
-        with:
-          # The version the cross-platform specs are verified against; the per-OS
-          # `skip:`/`only:` gates they use are validated by its loader.
-          version: v0.31.0
 
       # Combines unit-test coverage with self-hosted E2E coverage, then merges
       # both into cover.out. The E2E suite is fully offline (it starts its own
