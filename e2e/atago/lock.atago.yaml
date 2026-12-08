@@ -209,6 +209,7 @@ scenarios:
             times: 60
             interval: 250ms
             until:
+              exit_code: 1
               stderr:
                 contains: 'running "gup update"'
       - signal:
@@ -262,6 +263,7 @@ scenarios:
             times: 60
             interval: 250ms
             until:
+              exit_code: 1
               stderr:
                 contains: 'running "gup update"'
       - signal:
@@ -410,6 +412,9 @@ scenarios:
           command: gup remove no-such-tool
           env: *iso
       - assert:
+          exit_code: 1
+          stderr:
+            contains: "no such file or directory"
           file:
             path: gobin/.gup.lock
             exists: true
@@ -773,8 +778,12 @@ scenarios:
       - run:
           command: gup migrate ${workdir}/old-gobin ${workdir}/alias
           env: *iso
+      # The two names are one directory, so migrate refuses on that ground
+      # rather than timing out against its own lock.
       - assert:
+          exit_code: 1
           stderr:
+            contains: "BEFORE_PATH and AFTER_PATH are the same directory"
             not_contains: "another gup process is already running"
 
   - name: a migration that cannot run leaves no AFTER_PATH behind
