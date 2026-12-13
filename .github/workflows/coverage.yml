@@ -49,7 +49,7 @@ jobs:
       # `go build -cover` gup and collects its covdata via GOCOVERDIR.
       - name: Install atago
         # Installs the latest atago release, so the specs follow atago as it evolves.
-        uses: nao1215/setup-atago@e573acee4be10bbfc6089f3319cb406918d566fa # v0.1.6
+        uses: nao1215/setup-atago@952c21b9196bfa87f3b457b0cd8d0c7de3cc459d # v0.1.7
 
       # Combines unit-test coverage with self-hosted E2E coverage, then merges
       # both into cover.out. The E2E suite is fully offline (it starts its own
