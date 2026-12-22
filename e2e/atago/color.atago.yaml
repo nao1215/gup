@@ -31,6 +31,7 @@ scenarios:
       GOBIN: "${workdir}/gobin"
       GOPATH: "${workdir}/gopath"
       NO_COLOR: ""
+      TERM: xterm-256color
     steps:
       - run:
           command: go install gup.test/outdated@v1.0.0
@@ -162,6 +163,7 @@ scenarios:
 
   # ------------------------------------------------------ on a terminal, opted out
 
+  # ESC[m alone is allowed: the Windows console host sends it on its own.
   - name: --no-color keeps a terminal plain
     env: *iso
     steps:
@@ -178,7 +180,7 @@ scenarios:
             contains: "current: v1.0.0, latest: v1.1.0 / go"
       - assert:
           stdout:
-            not_matches: '\x1b\[(3[0-7]|9[0-7])m'
+            not_matches: '\x1b\[[0-9;]+m'
 
   - name: a non-empty NO_COLOR keeps a terminal plain, whatever its value
     env: *iso
@@ -198,7 +200,7 @@ scenarios:
             contains: "current: v1.0.0, latest: v1.1.0 / go"
       - assert:
           stdout:
-            not_matches: '\x1b\[(3[0-7]|9[0-7])m'
+            not_matches: '\x1b\[[0-9;]+m'
 
   - name: TERM=dumb keeps a terminal plain
     env: *iso
@@ -218,7 +220,7 @@ scenarios:
             contains: "gup.test/outdated@v1.0.0"
       - assert:
           stdout:
-            not_matches: '\x1b\[(3[0-7]|9[0-7])m'
+            not_matches: '\x1b\[[0-9;]+m'
 
   - name: --json on a terminal carries no escape codes
     env: *iso
@@ -236,7 +238,7 @@ scenarios:
             contains: '"current_version": "v1.0.0"'
       - assert:
           stdout:
-            not_matches: '\x1b\[(3[0-7]|9[0-7])m'
+            not_matches: '\x1b\[[0-9;]+m'
 
   # ----------------------------------------------------------- not on a terminal
 
