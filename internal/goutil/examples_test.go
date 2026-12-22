@@ -45,6 +45,7 @@ func ExampleBinaryPathList() {
 		"toolchain.go",
 		"toolchain_test.go",
 		"version.go",
+		"versionorder_test.go",
 	}
 
 	if cmp.Equal(got, want) {

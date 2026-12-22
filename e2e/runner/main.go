@@ -287,6 +287,13 @@ func buildBinaries(repoRoot, binDir string) error {
 	if err := goRun(repoRoot, "build", "-o", filepath.Join(binDir, exeName("hardlinker")), "./e2e/hardlinker"); err != nil {
 		return fmt.Errorf("can not build the hard linker: %w", err)
 	}
+	// atago's pty step gives a spec a real terminal on every OS, but not the
+	// named pipe that Git Bash and MSYS2 use as one on Windows.
+	if runtime.GOOS == "windows" {
+		if err := goRun(repoRoot, "build", "-o", filepath.Join(binDir, exeName("pipeterm")), "./e2e/pipeterm"); err != nil {
+			return fmt.Errorf("can not build the MSYS2 terminal stand-in: %w", err)
+		}
+	}
 	return nil
 }
 
