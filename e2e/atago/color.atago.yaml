@@ -9,8 +9,9 @@
 # pseudo-terminal on POSIX, a pseudo-console on Windows. Its stdout is what
 # reached that terminal, byte for byte.
 #
-# The Windows console host redraws what a program prints, so a reset may arrive
-# as ESC[m instead of ESC[0m; `0?` below allows both. If gup failed to switch a
+# The Windows console host redraws what a program prints. A reset arrives as
+# ESC[m, may move past the blank that follows it, and is left out before a line
+# end, so the patterns below allow both forms. If gup failed to switch a
 # Windows console to escape sequences, the host would show the code as text and
 # the patterns would not match.
 #
@@ -41,7 +42,7 @@ scenarios:
       - assert:
           exit_code: 0
           stdout:
-            matches: 'gup\.test/outdated\x1b\[32m@v1\.0\.0\x1b\[0?m'
+            matches: 'gup\.test/outdated\x1b\[32m@v1\.0\.0(\x1b\[0?m|\r?\n)'
 
   - name: a terminal gets the outdated side in yellow and the newer side in green from check
     env: *iso
@@ -56,7 +57,7 @@ scenarios:
       - assert:
           exit_code: 0
           stdout:
-            matches: 'current: \x1b\[33mv1\.0\.0\x1b\[0?m, latest: \x1b\[32mv1\.1\.0\x1b\[0?m / \x1b\[32mgo[0-9]'
+            matches: 'current: \x1b\[33mv1\.0\.0\x1b\[0?m, latest: \x1b\[32mv1\.1\.0 ?\x1b\[0?m ?/ \x1b\[32mgo[0-9]'
 
   - name: a terminal gets both versions in green for an up-to-date binary
     env: *iso
@@ -71,7 +72,7 @@ scenarios:
       - assert:
           exit_code: 0
           stdout:
-            matches: 'Already up-to-date: \x1b\[32mv1\.0\.0\x1b\[0?m / \x1b\[32mgo[0-9]'
+            matches: 'Already up-to-date: \x1b\[32mv1\.0\.0 ?\x1b\[0?m ?/ \x1b\[32mgo[0-9]'
 
   - name: a terminal gets the transition in color from update
     env: *iso
@@ -86,7 +87,7 @@ scenarios:
       - assert:
           exit_code: 0
           stdout:
-            matches: '\x1b\[33mv1\.0\.0\x1b\[0?m to \x1b\[32mv1\.1\.0\x1b\[0?m'
+            matches: '\x1b\[33mv1\.0\.0 ?\x1b\[0?m ?to \x1b\[32mv1\.1\.0\x1b\[0?m'
 
   - name: a terminal gets ERROR in bright yellow and HINT in cyan
     env: *iso
@@ -104,7 +105,7 @@ scenarios:
             matches: 'gup:\x1b\[93mERROR\x1b\[0?m: '
       - assert:
           stdout:
-            matches: 'gup:\x1b\[36mHINT\x1b\[0?m : '
+            matches: 'gup:\x1b\[36mHINT ?\x1b\[0?m ?: '
 
   - name: a terminal gets WARN in yellow
     env: *iso
