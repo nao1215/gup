@@ -1,0 +1,388 @@
+# When gup colors its output, and with exactly which bytes.
+#
+# Programs that parse gup read it through a pipe and must never meet an escape
+# code. Programs that run gup for a person (Topgrade, a Makefile) hand it their
+# own terminal, and the colors are how that person tells an outdated tool from a
+# current one. Both sides are decided once, from stdout, NO_COLOR, --no-color
+# and TERM, and the answer takes an operating system call that differs on Linux,
+# macOS and Windows. atago's pty step gives every scenario a real terminal: a
+# pseudo-terminal on POSIX, a pseudo-console on Windows. Its stdout is what
+# reached that terminal, byte for byte.
+#
+# The Windows console host redraws what a program prints, so a reset may arrive
+# as ESC[m instead of ESC[0m; `0?` below allows both. If gup failed to switch a
+# Windows console to escape sequences, the host would show the code as text and
+# the patterns would not match.
+#
+# Run with: make e2e
+version: "1"
+
+suite:
+  name: gup color (offline)
+
+scenarios:
+  # -------------------------------------------------------------- on a terminal
+
+  - name: a terminal gets the version in green from list
+    env: &iso
+      HOME: "${workdir}/home"
+      XDG_CONFIG_HOME: "${workdir}/home/.config"
+      GOBIN: "${workdir}/gobin"
+      GOPATH: "${workdir}/gopath"
+      NO_COLOR: ""
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - pty:
+          command: gup list
+          env: *iso
+          cols: 200
+          timeout: 30s
+      - assert:
+          exit_code: 0
+          stdout:
+            matches: 'gup\.test/outdated\x1b\[32m@v1\.0\.0\x1b\[0?m'
+
+  - name: a terminal gets the outdated side in yellow and the newer side in green from check
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - pty:
+          command: gup check
+          env: *iso
+          cols: 200
+          timeout: 60s
+      - assert:
+          exit_code: 0
+          stdout:
+            matches: 'current: \x1b\[33mv1\.0\.0\x1b\[0?m, latest: \x1b\[32mv1\.1\.0\x1b\[0?m / \x1b\[32mgo[0-9]'
+
+  - name: a terminal gets both versions in green for an up-to-date binary
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/uptodate@v1.0.0
+      - pty:
+          command: gup check
+          env: *iso
+          cols: 200
+          timeout: 60s
+      - assert:
+          exit_code: 0
+          stdout:
+            matches: 'Already up-to-date: \x1b\[32mv1\.0\.0\x1b\[0?m / \x1b\[32mgo[0-9]'
+
+  - name: a terminal gets the transition in color from update
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - pty:
+          command: gup update
+          env: *iso
+          cols: 200
+          timeout: 60s
+      - assert:
+          exit_code: 0
+          stdout:
+            matches: '\x1b\[33mv1\.0\.0\x1b\[0?m to \x1b\[32mv1\.1\.0\x1b\[0?m'
+
+  - name: a terminal gets ERROR in bright yellow and HINT in cyan
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/moved/cmd/tool@v1.0.0
+      - pty:
+          command: gup update tool
+          env: *iso
+          cols: 200
+          timeout: 60s
+      - assert:
+          exit_code: 1
+          stdout:
+            matches: 'gup:\x1b\[93mERROR\x1b\[0?m: '
+      - assert:
+          stdout:
+            matches: 'gup:\x1b\[36mHINT\x1b\[0?m : '
+
+  - name: a terminal gets WARN in yellow
+    env: *iso
+    steps:
+      - fixture:
+          path: gobin/.keep
+          content: ""
+      - pty:
+          command: gup list
+          env: *iso
+          cols: 200
+          timeout: 30s
+      - assert:
+          exit_code: 0
+          stdout:
+            # WARN carries a trailing blank inside the color.
+            matches: 'gup:\x1b\[33mWARN ?\x1b\[0?m ?: no binaries are installed'
+
+  - name: a terminal gets the confirmation prompt in green
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - pty:
+          command: gup remove outdated
+          env: *iso
+          cols: 200
+          timeout: 30s
+          session:
+            - expect: "Y/n"
+            - send: "n"
+            - send: { key: enter }
+      - assert:
+          stdout:
+            matches: 'gup:\x1b\[32mCHECK\x1b\[0?m: '
+      - assert:
+          stdout:
+            contains: cancel removal
+
+  - name: POSIX terminals receive the color codes unchanged
+    skip:
+      os: windows # the console host rewrites the bytes
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - pty:
+          command: gup list
+          env: *iso
+          timeout: 30s
+      - assert:
+          stdout:
+            equals: "outdated: gup.test/outdated\e[32m@v1.0.0\e[0m\r\n"
+
+  # ------------------------------------------------------ on a terminal, opted out
+
+  - name: --no-color keeps a terminal plain
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - pty:
+          command: gup check --no-color
+          env: *iso
+          cols: 200
+          timeout: 60s
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "current: v1.0.0, latest: v1.1.0 / go"
+      - assert:
+          stdout:
+            not_matches: '\x1b\[(3[0-7]|9[0-7])m'
+
+  - name: a non-empty NO_COLOR keeps a terminal plain, whatever its value
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - pty:
+          command: gup check
+          env:
+            <<: *iso
+            NO_COLOR: "0"
+          cols: 200
+          timeout: 60s
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "current: v1.0.0, latest: v1.1.0 / go"
+      - assert:
+          stdout:
+            not_matches: '\x1b\[(3[0-7]|9[0-7])m'
+
+  - name: TERM=dumb keeps a terminal plain
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - pty:
+          command: gup list
+          env:
+            <<: *iso
+            TERM: dumb
+          cols: 200
+          timeout: 30s
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "gup.test/outdated@v1.0.0"
+      - assert:
+          stdout:
+            not_matches: '\x1b\[(3[0-7]|9[0-7])m'
+
+  - name: --json on a terminal carries no escape codes
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - pty:
+          command: gup check --json
+          env: *iso
+          cols: 200
+          timeout: 60s
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: '"current_version": "v1.0.0"'
+      - assert:
+          stdout:
+            not_matches: '\x1b\[(3[0-7]|9[0-7])m'
+
+  # ----------------------------------------------------------- not on a terminal
+
+  - name: a pipe gets plain text on stdout and stderr
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: go install gup.test/moved/cmd/tool@v1.0.0
+      - run:
+          command: gup list
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "gup.test/outdated@v1.0.0"
+      - assert:
+          stdout:
+            not_contains: "\e"
+      - run:
+          command: gup check
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "current: v1.0.0, latest: v1.1.0 / go"
+      - assert:
+          stdout:
+            not_contains: "\e"
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 1
+          stdout:
+            contains: "v1.0.0 to v1.1.0"
+      - assert:
+          stdout:
+            not_contains: "\e"
+      - assert:
+          stderr:
+            contains:
+              - "gup:ERROR: "
+              - "gup:HINT : "
+            not_contains: "\e"
+
+  # stdout alone decides, so both streams agree with each other.
+  - name: redirecting stdout on a terminal turns color off for the messages as well
+    skip:
+      os: windows # POSIX redirection
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/moved/cmd/tool@v1.0.0
+      - pty:
+          shell: true
+          command: gup update tool > out.txt
+          env: *iso
+          timeout: 60s
+      - assert:
+          exit_code: 1
+          stdout:
+            contains: "gup:ERROR: "
+            not_contains: "\e"
+      - assert:
+          file:
+            path: out.txt
+            not_contains: "\e"
+
+  - name: redirecting only stderr on a terminal keeps the messages colored
+    skip:
+      os: windows # POSIX redirection
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/moved/cmd/tool@v1.0.0
+      - pty:
+          shell: true
+          command: gup update tool 2> err.txt
+          env: *iso
+          timeout: 60s
+      - assert:
+          exit_code: 1
+          file:
+            path: err.txt
+            contains: "gup:\e[93mERROR\e[0m: "
+
+  # ---------------------------------------- Git Bash, MSYS2 and Cygwin (Windows)
+
+  - name: a Git Bash or MSYS2 terminal gets color
+    only:
+      os: windows
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: pipeterm -name msys-dd50a72ab4668b33-pty0-to-master gup list
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "gup.test/outdated\e[32m@v1.0.0\e[0m"
+
+  - name: a Cygwin terminal gets color, and NO_COLOR and TERM=dumb still turn it off
+    only:
+      os: windows
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: pipeterm -name cygwin-c5e39b7a9d22bafb-pty12-to-master gup list
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "gup.test/outdated\e[32m@v1.0.0\e[0m"
+      - run:
+          command: pipeterm -name cygwin-c5e39b7a9d22bafb-pty13-to-master gup list
+          env:
+            NO_COLOR: "1"
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "gup.test/outdated@v1.0.0"
+      - run:
+          command: pipeterm -name cygwin-c5e39b7a9d22bafb-pty14-to-master gup list
+          env:
+            TERM: dumb
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "gup.test/outdated@v1.0.0"
+
+  - name: a named pipe that is no terminal gets plain text
+    only:
+      os: windows
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: pipeterm -name msys-dd50a72ab4668b33-shared-to-master gup list
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "gup.test/outdated@v1.0.0"
+      - run:
+          command: pipeterm -name some-build-tool-output-pipe gup list
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: "gup.test/outdated@v1.0.0"

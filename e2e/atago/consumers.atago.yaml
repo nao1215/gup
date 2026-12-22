@@ -40,6 +40,8 @@
 #     umi-uyura/mydotfiles bin/chkupdate, azzamsa/dot, lavantien/dotfiles,
 #     notjedi/dotfiles
 #       `gup check` / `gup update`, success judged by the exit code
+#     Install scripts generated from the list
+#       `gup list | awk '{sub(/@.*/, "@latest", $2); print "go install " $2}'`
 #
 # Run with: make e2e
 version: "1"
@@ -74,6 +76,33 @@ scenarios:
       - assert:
           stdout:
             contains: v1.1.0
+
+  # Topgrade gives gup its own terminal, unlike the scenario above. The update
+  # must not turn into a prompt there either: nothing is typed in this session.
+  - name: "topgrade: gup update on a terminal exits 0 without asking anything"
+    tags: [contract, topgrade]
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: go install gup.test/uptodate@v1.0.0
+      - pty:
+          command: gup update --exclude uptodate
+          env: *iso
+          cols: 200
+          timeout: 60s
+      - assert:
+          exit_code: 0
+          screen:
+            contains: "v1.0.0 to v1.1.0"
+      - run:
+          command: gup list
+      - assert:
+          stdout:
+            contains:
+              - gup.test/outdated@v1.1.0
+              - gup.test/uptodate@v1.0.0
 
   - name: "topgrade: a binary that fails to update makes gup update exit non-zero"
     tags: [contract, topgrade]
@@ -367,6 +396,56 @@ scenarios:
       - assert:
           stdout:
             matches: '(?m)^\s*uptodate: gup\.test/uptodate@v1\.0\.0$'
+
+  # An escape code around the version would end up in the install command.
+  - name: "scripts: gup list rewrites into go install commands"
+    tags: [contract, scripts]
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - run:
+          command: go install gup.test/moved/cmd/tool@v1.0.0
+      - run:
+          shell: true
+          command: |
+            gup list | awk '{sub(/@.*/, "@latest", $2); print "go install " $2}'
+      - assert:
+          exit_code: 0
+          stdout:
+            equals: |
+              go install gup.test/outdated@latest
+              go install gup.test/moved/cmd/tool@latest
+
+  # The version comparison decides what these callers install and report. A tool
+  # ahead of @latest, on a release candidate or on a commit after the release,
+  # must be left alone: an update would downgrade it.
+  - name: "mpm: a prerelease newer than @latest is up to date and is not downgraded"
+    tags: [contract, mpm, topgrade]
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/pinnable@v1.2.0-rc.1
+      - run:
+          command: gup check --json
+      - assert:
+          exit_code: 0
+          stdout:
+            json:
+              - { path: "$[0].current_version", equals: v1.2.0-rc.1 }
+              - { path: "$[0].latest_version", equals: v1.1.0 }
+              - { path: "$[0].status", equals: up-to-date }
+      - run:
+          command: gup update
+      - assert:
+          exit_code: 0
+          stdout:
+            contains: up-to-date
+      - run:
+          command: gup list
+      - assert:
+          stdout:
+            contains: gup.test/pinnable@v1.2.0-rc.1
 
   - name: "scripts: gup list --json maps each import_path to the binary name"
     tags: [contract, scripts]
