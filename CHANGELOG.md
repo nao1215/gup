@@ -1,5 +1,7 @@
 ## Unreleased
 
+## [v1.12.3](https://github.com/nao1215/gup/compare/v1.12.2...v1.12.3) (2026-12-22)
+
 ### Changed
 
 * gup depends on fewer modules. `github.com/hashicorp/go-version`, `github.com/fatih/color`, `github.com/mattn/go-colorable` and `github.com/mattn/go-isatty` are gone, so the Linux binary contains 12 outside modules instead of 16. Output and colors are the same, including in Git Bash and MSYS2 terminals. A Windows console in legacy mode now gets plain text, because gup no longer translates escape sequences for it.
