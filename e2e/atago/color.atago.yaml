@@ -401,6 +401,7 @@ scenarios:
           exit_code: 0
           stdout:
             contains: "gup.test/outdated@v1.0.0"
+            not_contains: "\e"
       - run:
           command: pipeterm -name cygwin-ID-pty14-to-master gup list
           env:
@@ -409,6 +410,7 @@ scenarios:
           exit_code: 0
           stdout:
             contains: "gup.test/outdated@v1.0.0"
+            not_contains: "\e"
 
   - name: a named pipe that is no terminal gets plain text
     only:
@@ -423,9 +425,11 @@ scenarios:
           exit_code: 0
           stdout:
             contains: "gup.test/outdated@v1.0.0"
+            not_contains: "\e"
       - run:
           command: pipeterm -name build-ID-output gup list
       - assert:
           exit_code: 0
           stdout:
             contains: "gup.test/outdated@v1.0.0"
+            not_contains: "\e"
