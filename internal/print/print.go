@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/fatih/color"
-	"github.com/mattn/go-colorable"
 	"github.com/nao1215/gup/internal/cmdinfo"
 )
 
@@ -23,7 +21,7 @@ import (
 // goutil.GetPackageInformation reports unreadable binaries via Warn from inside
 // a parallel.Run worker), so the message methods serialize their writes with mu.
 // This keeps diagnostics intact and the underlying writer (a bytes.Buffer in
-// tests, the colorable process streams in production) race-free.
+// tests, the process streams in production) race-free.
 type Printer struct {
 	mu       sync.Mutex
 	out      io.Writer
@@ -66,21 +64,6 @@ func (p *Printer) ExitCode(code int) int {
 	return code
 }
 
-// NewColorable returns the production Printer, writing to the colorable wrappers
-// of the process stdout/stderr so escape sequences render on every platform.
-func NewColorable() *Printer {
-	return New(ColorableStdout(), ColorableStderr())
-}
-
-// ColorableStdout returns the process stdout wrapped so escape sequences render
-// on every platform. It lets the command layer wire the production output sink
-// onto the root command (via cobra SetOut) without importing go-colorable.
-func ColorableStdout() io.Writer { return colorable.NewColorableStdout() }
-
-// ColorableStderr returns the process stderr wrapped so escape sequences render
-// on every platform.
-func ColorableStderr() io.Writer { return colorable.NewColorableStderr() }
-
 // Out returns the writer used for normal output, for callers that must write
 // structured output (JSON, config files, formatted tables) directly.
 func (p *Printer) Out() io.Writer { return p.out }
@@ -99,13 +82,13 @@ func (p *Printer) Info(msg string) {
 // Warn prints a warning message to the error output in yellow.
 func (p *Printer) Warn(err interface{}) {
 	p.printf(p.err, "%s:%s: %v\n",
-		cmdinfo.Name, color.YellowString("WARN "), err)
+		cmdinfo.Name, Yellow("WARN "), err)
 }
 
 // Err prints an error message to the error output in high-intensity yellow.
 func (p *Printer) Err(err interface{}) {
 	p.printf(p.err, "%s:%s: %v\n",
-		cmdinfo.Name, color.HiYellowString("ERROR"), err)
+		cmdinfo.Name, colorize(sgrHiYellow, "ERROR"), err)
 }
 
 // Hint prints a next-step suggestion to the error output in cyan. It is used to
@@ -113,13 +96,13 @@ func (p *Printer) Err(err interface{}) {
 // so a failure is not just reported but explained.
 func (p *Printer) Hint(msg string) {
 	p.printf(p.err, "%s:%s : %v\n",
-		cmdinfo.Name, color.CyanString("HINT"), msg)
+		cmdinfo.Name, colorize(sgrCyan, "HINT"), msg)
 }
 
 // Fatal prints a dying message to the error output in red and then exits.
 func (p *Printer) Fatal(err interface{}) {
 	p.printf(p.err, "%s:%s: %v\n",
-		cmdinfo.Name, color.RedString("FATAL"), err)
+		cmdinfo.Name, colorize(sgrRed, "FATAL"), err)
 	p.exit(1)
 }
 
@@ -138,7 +121,7 @@ func (p *Printer) Question(ask string) (bool, error) {
 		var response string
 
 		p.printf(p.out, "%s:%s: %s",
-			cmdinfo.Name, color.GreenString("CHECK"), ask+" [Y/n] ")
+			cmdinfo.Name, Green("CHECK"), ask+" [Y/n] ")
 		if err := p.OutputError(); err != nil {
 			return false, err
 		}

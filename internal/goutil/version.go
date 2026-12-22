@@ -3,7 +3,7 @@ package goutil
 import (
 	"strings"
 
-	"github.com/hashicorp/go-version"
+	"golang.org/x/mod/semver"
 )
 
 // Package is package information.
@@ -134,19 +134,34 @@ func versionUpToDate(current, available string) bool {
 		return false // unknown version is not up to date
 	}
 
-	currentVer, err := version.NewVersion(current)
-	if err != nil {
+	current, available = toSemver(current), toSemver(available)
+	if !semver.IsValid(current) || !semver.IsValid(available) {
 		return false // invalid version is not up to date
 	}
-	availableVer, err := version.NewVersion(available)
-	if err != nil {
-		return false // invalid version is not up to date
-	}
+	return semver.Compare(current, available) >= 0
+}
 
-	if currentVer.GreaterThanOrEqual(availableVer) {
-		return true
+// toSemver rewrites a version as the semver package expects it, so one ordering
+// serves module versions and Go toolchain names. A module version only gains
+// its "v" back. A Go name such as "1.20" or "1.26rc1" also gains the elements
+// it leaves out and the hyphen before the prerelease: "v1.20.0", "v1.26.0-rc1".
+// A fourth element, which only a custom toolchain has, is dropped: go1.26.4.1
+// counts as go1.26.4, so gup does not rebuild its binaries with the plain one.
+// The result of anything that is not a version is not valid semver.
+func toSemver(ver string) string {
+	core, suffix := strings.TrimPrefix(ver, "v"), ""
+	if i := strings.IndexFunc(core, func(r rune) bool { return r != '.' && (r < '0' || r > '9') }); i >= 0 {
+		core, suffix = core[:i], core[i:]
 	}
-	return false
+	if strings.Contains(core+".", "..") {
+		return "" // an element is missing, as in "1.2." or "1..2"
+	}
+	elems := append(strings.Split(core, "."), "0", "0")
+	core = strings.Join(elems[:3], ".")
+	if suffix != "" && suffix[0] != '-' && suffix[0] != '+' {
+		suffix = "-" + suffix
+	}
+	return "v" + core + suffix
 }
 
 // VersionUpToDate reports whether current is at least available (current >=

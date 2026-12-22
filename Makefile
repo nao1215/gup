@@ -1,11 +1,10 @@
-.PHONY: build test e2e coverage clean vet fmt chkfmt changelog update-tools help coverage-tree website website-serve bench bench-compare bench-docs
+.PHONY: build test e2e coverage clean vet fmt chkfmt changelog help coverage-tree website website-serve bench bench-compare bench-docs
 
 APP         = gup
 VERSION     = $(shell git describe --tags --abbrev=0)
 GO          = go
 GO_BUILD    = $(GO) build
 GO_FORMAT   = $(GO) fmt
-GO_GET      = $(GO) get
 GOFMT       = gofmt
 GO_LIST     = $(GO) list
 GO_TEST     = $(GO) test -v
@@ -16,6 +15,7 @@ GOOS        = ""
 GOARCH      = ""
 GO_PKGROOT  = ./...
 GO_PACKAGES = $(shell $(GO_LIST) $(GO_PKGROOT))
+TREEMAP     = github.com/nikolaydubina/go-cover-treemap@v1.5.1
 GO_LDFLAGS  = -ldflags '-X github.com/nao1215/gup/internal/cmdinfo.Version=${VERSION}'
 
 build:  ## Build binary
@@ -57,10 +57,7 @@ fmt: ## Format go source code
 	$(GO_FORMAT) $(GO_PKGROOT)
 
 coverage-tree: test ## Generate coverage tree
-	$(GO_TOOL) go-cover-treemap -statements -coverprofile cover.out > doc/img/cover-tree.svg
-
-update-tools: ## Add or update tool dependencies in go.mod/go.sum
-	$(GO_GET) -tool github.com/nikolaydubina/go-cover-treemap@latest
+	$(GO) run $(TREEMAP) -statements -coverprofile cover.out > doc/img/cover-tree.svg
 
 .DEFAULT_GOAL := help
 help:  

@@ -9,7 +9,7 @@ import (
 
 func main() {
 	if err := cmd.Execute(); err != nil {
-		print.NewColorable().Err(err)
+		print.New(os.Stdout, os.Stderr).Err(err)
 		os.Exit(1)
 	}
 }

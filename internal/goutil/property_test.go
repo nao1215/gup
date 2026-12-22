@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/quick"
 
-	"github.com/hashicorp/go-version"
+	"golang.org/x/mod/semver"
 )
 
 // quickConfig is the shared testing/quick configuration. MaxCount is kept
@@ -18,7 +18,7 @@ func quickConfig() *quick.Config {
 }
 
 // semverString is a bounded, parseable version string generator. Values it
-// produces are always accepted by version.NewVersion, which lets the properties
+// produces are always accepted by versionUpToDate, which lets the properties
 // focus on comparison behavior rather than parse failures.
 type semverString string
 
@@ -69,13 +69,9 @@ func TestVersionUpToDate_properties(t *testing.T) {
 			return false // a total order must order every parseable pair
 		}
 		if ab && ba {
-			// Both >= each other means they must be equal under the parser.
-			va, errA := version.NewVersion(string(a))
-			vb, errB := version.NewVersion(string(b))
-			if errA != nil || errB != nil {
-				return false
-			}
-			return va.Equal(vb)
+			// Both >= each other means they must be the same version, spelled
+			// in full and without build metadata.
+			return semver.Canonical(toSemver(string(a))) == semver.Canonical(toSemver(string(b)))
 		}
 		return true
 	}
@@ -135,7 +131,7 @@ func TestGoVersionUpToDate_properties(t *testing.T) {
 }
 
 // TestNormalizeGoVersionForCompare_properties asserts the key contract of the
-// normalizer: its output is always parseable by version.NewVersion when the
+// normalizer: its output is always an orderable version when the
 // input contained at least one semver-significant character, and normalization
 // is idempotent (normalize(normalize(x)) == normalize(x)).
 func TestNormalizeGoVersionForCompare_properties(t *testing.T) {
@@ -151,8 +147,7 @@ func TestNormalizeGoVersionForCompare_properties(t *testing.T) {
 	// Any normalized output of a real-looking Go version string must parse.
 	parseable := func(a semverString) bool {
 		out := normalizeGoVersionForCompare(string(a))
-		_, err := version.NewVersion(out)
-		return err == nil
+		return semver.IsValid(toSemver(out))
 	}
 	if err := quick.Check(parseable, quickConfig()); err != nil {
 		t.Errorf("normalized output should be parseable: %v", err)
@@ -161,8 +156,8 @@ func TestNormalizeGoVersionForCompare_properties(t *testing.T) {
 	// Custom-tag Go versions must normalize to a parseable form.
 	for _, s := range []string{"1.25.0-X:nodwarf5", "1.26.0-X~nodwarf5", " 1.26.0-X:nodwarf5 "} {
 		out := normalizeGoVersionForCompare(s)
-		if _, err := version.NewVersion(out); err != nil {
-			t.Errorf("normalizeGoVersionForCompare(%q) = %q is not parseable: %v", s, out, err)
+		if !semver.IsValid(toSemver(out)) {
+			t.Errorf("normalizeGoVersionForCompare(%q) = %q is not parseable", s, out)
 		}
 	}
 }

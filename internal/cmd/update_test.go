@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fatih/color"
 	"github.com/google/go-cmp/cmp"
 	"github.com/nao1215/gup/internal/config"
 	"github.com/nao1215/gup/internal/goutil"
@@ -1070,9 +1069,9 @@ func Test_updateWithChannels_ignoreGoUpdate_hidesGoOnlyDelta(t *testing.T) {
 }
 
 func Test_updateWithChannels_customGoBuildTag_goVersionDiffColor(t *testing.T) {
-	oldNoColor := color.NoColor
-	color.NoColor = false
-	t.Cleanup(func() { color.NoColor = oldNoColor })
+	oldNoColor := print.NoColor
+	print.NoColor = false
+	t.Cleanup(func() { print.NoColor = oldNoColor })
 
 	deps := testDeps()
 	deps.getLatestVer = func(context.Context, string) (string, error) { return testVersionOne, nil }
@@ -1104,10 +1103,10 @@ func Test_updateWithChannels_customGoBuildTag_goVersionDiffColor(t *testing.T) {
 	if result != 0 {
 		t.Fatalf("updateWithChannels() = %d, want 0", result)
 	}
-	if !strings.Contains(buf.String(), color.YellowString("go1.25.0-X:nodwarf5")) {
+	if !strings.Contains(buf.String(), print.Yellow("go1.25.0-X:nodwarf5")) {
 		t.Fatalf("expected current go version in yellow, got:\n%s", buf.String())
 	}
-	if !strings.Contains(buf.String(), color.GreenString(testGoVersionNoDwarf5)) {
+	if !strings.Contains(buf.String(), print.Green(testGoVersionNoDwarf5)) {
 		t.Fatalf("expected latest go version in green, got:\n%s", buf.String())
 	}
 }

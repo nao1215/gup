@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/fatih/color"
 	"github.com/nao1215/gup/internal/configstate"
 	"github.com/nao1215/gup/internal/goutil"
 	"github.com/nao1215/gup/internal/pkgselect"
@@ -122,6 +121,6 @@ func printPackageList(p *print.Printer, pkgs []goutil.Package) {
 		p.Info(fmt.Sprintf("%"+strconv.Itoa(max)+"s: %s%s",
 			v.Name,
 			v.ImportPath,
-			color.GreenString("@"+v.Version.Current)))
+			print.Green("@"+v.Version.Current)))
 	}
 }

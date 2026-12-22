@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/fatih/color"
+	"github.com/nao1215/gup/internal/print"
 	"github.com/spf13/cobra"
 )
 
@@ -104,9 +104,9 @@ func addNoColorFlag(cmd *cobra.Command) {
 // applyColorPreference disables colorized output when the user requests it via
 // the --no-color flag or a non-empty NO_COLOR environment variable (following
 // https://no-color.org/). It never re-enables color, so the automatic non-TTY
-// detection that fatih/color performs at startup is preserved.
+// detection that internal/print performs at startup is preserved.
 func applyColorPreference(noColor bool) {
 	if noColor || os.Getenv("NO_COLOR") != "" {
-		color.NoColor = true
+		print.NoColor = true
 	}
 }
