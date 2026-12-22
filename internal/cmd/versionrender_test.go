@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fatih/color"
 	"github.com/nao1215/gup/internal/goutil"
+	"github.com/nao1215/gup/internal/print"
 )
 
 // These tests moved from internal/goutil when the version-display logic was
@@ -63,11 +63,11 @@ func TestCurrentToLatestStr_not_up_to_date(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // mutates the global color.NoColor
+//nolint:paralleltest // mutates the global print.NoColor
 func TestCurrentToLatestStr_not_up_to_date_color(t *testing.T) {
-	oldNoColor := color.NoColor
-	color.NoColor = false
-	t.Cleanup(func() { color.NoColor = oldNoColor })
+	oldNoColor := print.NoColor
+	print.NoColor = false
+	t.Cleanup(func() { print.NoColor = oldNoColor })
 
 	pkgInfo := goutil.Package{
 		Name:       rvName,
@@ -77,7 +77,7 @@ func TestCurrentToLatestStr_not_up_to_date_color(t *testing.T) {
 		GoVersion:  &goutil.Version{Current: rvGoCurrent, Latest: rvGoCurrent},
 	}
 
-	wantContain := color.YellowString(rvV001) + " to " + color.GreenString(rvV191)
+	wantContain := print.Yellow(rvV001) + " to " + print.Green(rvV191)
 	if got := currentToLatestStr(pkgInfo); !strings.Contains(got, wantContain) {
 		t.Errorf("got: %v, want: %v", got, wantContain)
 	}
@@ -115,11 +115,11 @@ func TestVersionCheckResultStr_not_up_to_date(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // mutates the global color.NoColor
+//nolint:paralleltest // mutates the global print.NoColor
 func TestVersionCheckResultStr_not_up_to_date_color(t *testing.T) {
-	oldNoColor := color.NoColor
-	color.NoColor = false
-	t.Cleanup(func() { color.NoColor = oldNoColor })
+	oldNoColor := print.NoColor
+	print.NoColor = false
+	t.Cleanup(func() { print.NoColor = oldNoColor })
 
 	pkgInfo := goutil.Package{
 		Name:       rvName,
@@ -129,7 +129,7 @@ func TestVersionCheckResultStr_not_up_to_date_color(t *testing.T) {
 		GoVersion:  &goutil.Version{Current: rvGoCurrent, Latest: rvGoCurrent},
 	}
 
-	wantContain := "current: " + color.YellowString(rvV001) + ", latest: " + color.GreenString(rvV191)
+	wantContain := "current: " + print.Yellow(rvV001) + ", latest: " + print.Green(rvV191)
 	if got := versionCheckResultStr(pkgInfo); !strings.Contains(got, wantContain) {
 		t.Errorf("got: %v, want: %v", got, wantContain)
 	}
@@ -167,11 +167,11 @@ func TestVersionCheckResultStr_go_not_up_to_date(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // mutates the global color.NoColor
+//nolint:paralleltest // mutates the global print.NoColor
 func TestVersionCheckResultStr_go_not_up_to_date_color(t *testing.T) {
-	oldNoColor := color.NoColor
-	color.NoColor = false
-	t.Cleanup(func() { color.NoColor = oldNoColor })
+	oldNoColor := print.NoColor
+	print.NoColor = false
+	t.Cleanup(func() { print.NoColor = oldNoColor })
 
 	pkgInfo := goutil.Package{
 		Name:       rvName,
@@ -181,7 +181,7 @@ func TestVersionCheckResultStr_go_not_up_to_date_color(t *testing.T) {
 		GoVersion:  &goutil.Version{Current: rvGo1221, Latest: rvGoCurrent},
 	}
 
-	wantContain := "current: " + color.YellowString(rvGo1221) + ", installed: " + color.GreenString(rvGoCurrent)
+	wantContain := "current: " + print.Yellow(rvGo1221) + ", installed: " + print.Green(rvGoCurrent)
 	if got := versionCheckResultStr(pkgInfo); !strings.Contains(got, wantContain) {
 		t.Errorf("got: %v, want: %v", got, wantContain)
 	}

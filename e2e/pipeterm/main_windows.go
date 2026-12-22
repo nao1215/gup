@@ -6,9 +6,10 @@
 //
 // Usage:
 //
-//	pipeterm -name msys-dd50a72ab4668b33-pty0-to-master <command> [args...]
+//	pipeterm -name msys-ID-pty0-to-master <command> [args...]
 //
-// What the command writes to stdout and stderr is copied to pipeterm's stdout,
+// ID stands for a number of this process, since a pipe name is unique on the
+// machine. What the command writes to stdout and stderr is copied to pipeterm's stdout,
 // and pipeterm exits with the command's status.
 package main
 
@@ -19,6 +20,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 
 	"golang.org/x/sys/windows"
 )
@@ -30,7 +32,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "pipeterm: -name and a command are required")
 		os.Exit(2)
 	}
-	if err := run(`\\.\pipe\`+*name, flag.Args()); err != nil {
+	if err := run(`\\.\pipe\`+strings.Replace(*name, "ID", fmt.Sprintf("%016x", os.Getpid()), 1), flag.Args()); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
 			os.Exit(exit.ExitCode())

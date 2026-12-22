@@ -3,8 +3,8 @@ package cmd
 import (
 	"strings"
 
-	"github.com/fatih/color"
 	"github.com/nao1215/gup/internal/goutil"
+	"github.com/nao1215/gup/internal/print"
 )
 
 // unknownVersion mirrors goutil's sentinel for an undeterminable version. It is
@@ -37,7 +37,7 @@ func hideIgnoredGoDelta(p *goutil.Package, ignoreGoUpdate, jsonOut bool) {
 // present it.
 func currentToLatestStr(p goutil.Package) string {
 	if p.IsPackageUpToDate() && p.IsGoUpToDate() {
-		return "Already up-to-date: " + color.GreenString(p.Version.Current) + " / " + color.GreenString(p.GoVersion.Current)
+		return "Already up-to-date: " + print.Green(p.Version.Current) + " / " + print.Green(p.GoVersion.Current)
 	}
 	var ret string
 	if p.Version.Current != p.Version.Latest {
@@ -70,20 +70,20 @@ func pinnedResultStr(p goutil.Package) string {
 		if installed == "" {
 			installed = unknownVersion
 		}
-		return "pinned " + color.GreenString(pinned) + ", installed " + color.YellowString(installed)
+		return "pinned " + print.Green(pinned) + ", installed " + print.Yellow(installed)
 	}
 	if p.GoVersion != nil && !p.IsGoUpToDate() {
 		currentGo, latestGo := colorVersionPair(p.GoVersion.Current, p.GoVersion.Latest, "go")
-		return "pinned " + color.GreenString(pinned) + " (" + currentGo + " to " + latestGo + ")"
+		return "pinned " + print.Green(pinned) + " (" + currentGo + " to " + latestGo + ")"
 	}
-	return "pinned " + color.GreenString(pinned)
+	return "pinned " + print.Green(pinned)
 }
 
 // versionCheckResultStr renders the version/Go-toolchain check result for a
 // package, coloring each side by whether it is up to date.
 func versionCheckResultStr(p goutil.Package) string {
 	if p.IsPackageUpToDate() && p.IsGoUpToDate() {
-		return "Already up-to-date: " + color.GreenString(p.Version.Current) + " / " + color.GreenString(p.GoVersion.Current)
+		return "Already up-to-date: " + print.Green(p.Version.Current) + " / " + print.Green(p.GoVersion.Current)
 	}
 	var ret string
 	currentVer, latestVer := colorVersionPair(p.Version.Current, p.Version.Latest, "v")
@@ -119,12 +119,12 @@ func colorVersionPair(current, latest, prefix string) (string, string) {
 
 	switch {
 	case currentUpToDate && latestUpToDate:
-		return color.GreenString(current), color.GreenString(latest)
+		return print.Green(current), print.Green(latest)
 	case currentUpToDate:
-		return color.GreenString(current), color.YellowString(latest)
+		return print.Green(current), print.Yellow(latest)
 	case latestUpToDate:
-		return color.YellowString(current), color.GreenString(latest)
+		return print.Yellow(current), print.Green(latest)
 	default:
-		return color.YellowString(current), color.YellowString(latest)
+		return print.Yellow(current), print.Yellow(latest)
 	}
 }

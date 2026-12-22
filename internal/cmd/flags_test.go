@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fatih/color"
+	"github.com/nao1215/gup/internal/print"
 	"github.com/spf13/cobra"
 )
 
@@ -26,16 +26,16 @@ func Test_applyColorPreference(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			oldNoColor := color.NoColor
-			color.NoColor = false
-			t.Cleanup(func() { color.NoColor = oldNoColor })
+			oldNoColor := print.NoColor
+			print.NoColor = false
+			t.Cleanup(func() { print.NoColor = oldNoColor })
 			t.Setenv("NO_COLOR", tt.noColorEnv)
 
 			applyColorPreference(tt.noColor)
 
-			if color.NoColor != tt.want {
-				t.Errorf("applyColorPreference(%v) with NO_COLOR=%q: color.NoColor=%v, want %v",
-					tt.noColor, tt.noColorEnv, color.NoColor, tt.want)
+			if print.NoColor != tt.want {
+				t.Errorf("applyColorPreference(%v) with NO_COLOR=%q: print.NoColor=%v, want %v",
+					tt.noColor, tt.noColorEnv, print.NoColor, tt.want)
 			}
 		})
 	}
@@ -45,17 +45,17 @@ func Test_applyColorPreference(t *testing.T) {
 // persistent flag is inherited by subcommands and applied through the root
 // PersistentPreRunE (issue #309).
 func Test_rootCmd_noColorFlag_disablesColorViaExecute(t *testing.T) {
-	oldNoColor := color.NoColor
-	color.NoColor = false
+	oldNoColor := print.NoColor
+	print.NoColor = false
 	t.Setenv("NO_COLOR", "") // ensure the env var does not interfere
-	t.Cleanup(func() { color.NoColor = oldNoColor })
+	t.Cleanup(func() { print.NoColor = oldNoColor })
 
 	// `gup version` prints via the production Printer (os.Stdout); helper_runGup
 	// redirects and drains the real OS streams so the output is suppressed.
 	if _, err := helper_runGup(t, []string{testCmdGup, "version", "--no-color"}); err != nil {
 		t.Fatalf("Execute() error: %v", err)
 	}
-	if !color.NoColor {
+	if !print.NoColor {
 		t.Error("`gup version --no-color` should disable color via the root PersistentPreRunE")
 	}
 }

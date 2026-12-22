@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fatih/color"
 	"github.com/google/go-cmp/cmp"
 	"github.com/nao1215/gup/internal/goutil"
 	"github.com/nao1215/gup/internal/print"
@@ -400,9 +399,9 @@ func Test_doCheck_customGoBuildTag_noFalsePositiveUpdate(t *testing.T) {
 }
 
 func Test_doCheck_customGoBuildTag_goVersionDiffColor(t *testing.T) {
-	oldNoColor := color.NoColor
-	color.NoColor = false
-	t.Cleanup(func() { color.NoColor = oldNoColor })
+	oldNoColor := print.NoColor
+	print.NoColor = false
+	t.Cleanup(func() { print.NoColor = oldNoColor })
 
 	deps := testDeps()
 	deps.getLatestVer = func(context.Context, string) (string, error) { return testVersionOne, nil }
@@ -429,10 +428,10 @@ func Test_doCheck_customGoBuildTag_goVersionDiffColor(t *testing.T) {
 	if got != 0 {
 		t.Fatalf("doCheck() = %v, want 0", got)
 	}
-	if !strings.Contains(buf.String(), color.YellowString("go1.25.0-X:nodwarf5")) {
+	if !strings.Contains(buf.String(), print.Yellow("go1.25.0-X:nodwarf5")) {
 		t.Fatalf("expected current go version in yellow, got:\n%s", buf.String())
 	}
-	if !strings.Contains(buf.String(), color.GreenString(testGoVersionNoDwarf5)) {
+	if !strings.Contains(buf.String(), print.Green(testGoVersionNoDwarf5)) {
 		t.Fatalf("expected latest go version in green, got:\n%s", buf.String())
 	}
 }

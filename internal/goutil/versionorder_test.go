@@ -60,6 +60,8 @@ func TestVersionUpToDate_order(t *testing.T) {
 		{"1", "1.0.0", orderEqual},
 		{"1.2", "1.2.0", orderEqual},
 		{"1.2", "1.2.1", orderLess},
+		// Go module versions have no fourth element; one is ignored.
+		{"1.4.7.1", "1.4.7", orderEqual},
 		// Prereleases come before their release and in numeric order.
 		{"1.2.0-rc.1", "1.2.0", orderLess},
 		{"1.1.0", "1.2.0-rc.1", orderLess},
@@ -68,6 +70,8 @@ func TestVersionUpToDate_order(t *testing.T) {
 		{"1.2.0-beta.3", "1.2.0-rc.1", orderLess},
 		{"1.2.0-rc", "1.2.0-rc.1", orderLess},
 		{"1.2.0-rc1", "1.2.0-rc2", orderLess},
+		{"1.2.0-alpha", "1.2.0-alpha.beta", orderLess},
+		{"1.2.0-beta.1", "1.2.0-beta.1.hotfix", orderLess},
 		{"1.2.0-1", "1.2.0-alpha", orderLess},
 		{"1.2.0-0", "1.2.0-1", orderLess},
 		{"2.0.0-20230101", "2.0.0-alpha", orderLess},
@@ -100,12 +104,15 @@ func TestVersionUpToDate_order(t *testing.T) {
 		{"1.", "1.0.0", orderNone},
 		{"1..2", "1.0.0", orderNone},
 		{"1.4.7.", "1.4.7", orderNone},
+		{"1.4.7.rc1", "1.4.7", orderNone},
+		{"1.4.7..1", "1.4.7", orderNone},
 		{"-1.4.7", "1.4.7", orderNone},
 		{"1.4.7+", "1.4.7", orderNone},
 		{"1.4.7 ", "1.4.7", orderNone},
 		{"1.4.7-rc_1", "1.4.7", orderNone},
 		{"１.4.7", "1.4.7", orderNone},
 		{"f7355b5d2afa", "1.4.7", orderNone},
+		{"1.04.7", "1.4.7", orderNone},
 	})
 }
 
@@ -143,6 +150,9 @@ func TestGoVersionUpToDate_order(t *testing.T) {
 		{"go1.22.9 (Red Hat 1.22.9-2.el9_5)", "go1.22.9", orderEqual},
 		{"go1.18.5b7", "go1.18.5", orderLess},
 		{"go1.18.4", "go1.18.5b7", orderLess},
+		{"go1.26.4.1", "go1.26.4", orderEqual},
+		{"go1.26.4.1", "go1.26.5", orderLess},
+		{"go1.26.3", "go1.26.4.1", orderLess},
 		{"go1.22.1+corp.3", "go1.22.1", orderEqual},
 		{"go1.22.1+corp.3", "go1.22.2", orderLess},
 		// Not releases. Identical names still count as up to date.

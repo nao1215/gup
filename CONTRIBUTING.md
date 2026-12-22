@@ -83,13 +83,10 @@ add its row.
 CI (`.github/workflows/e2e.yml`) runs Linux, macOS and Windows on every pull
 request, and again on a daily schedule.
 
-### 6. Manage developer tools with Go tool declarations
-gup manages helper tools via `go.mod` `tool` entries.
-Use the command below to add or update tool dependencies:
-
-```shell
-make update-tools
-```
+### 6. Keep developer tools out of go.mod
+`go.mod` lists only what gup and its tests import. Run a helper tool from the
+Makefile with `go run <package>@<version>`, as `TREEMAP` does, so its
+dependencies stay out of `go.mod`.
 
 ## Documentation
 `README.md` (English) is the only user-facing documentation file in the
