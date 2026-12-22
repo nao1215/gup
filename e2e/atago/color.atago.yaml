@@ -11,9 +11,9 @@
 #
 # The Windows console host redraws what a program prints. A reset arrives as
 # ESC[m, may move past the blank that follows it, and is left out before a line
-# end, so the patterns below allow both forms. If gup failed to switch a
-# Windows console to escape sequences, the host would show the code as text and
-# the patterns would not match.
+# end, so the patterns below allow both forms. The console atago creates may
+# accept escape sequences from the start, which a user's console does not, so
+# separate Windows scenarios turn them off before gup runs.
 #
 # Run with: make e2e
 version: "1"
@@ -321,6 +321,48 @@ scenarios:
           file:
             path: err.txt
             contains: "gup:\e[93mERROR\e[0m: "
+
+  # ---------------------------------------- consoles that start plain (Windows)
+
+  - name: gup switches a Windows console to escape sequences before it colors
+    only:
+      os: windows
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/outdated@v1.0.0
+      - pty:
+          command: pipeterm -escapes-off gup list
+          env: *iso
+          cols: 200
+          timeout: 30s
+      - assert:
+          exit_code: 0
+          stdout:
+            matches: 'gup\.test/outdated\x1b\[32m@v1\.0\.0(\x1b\[0?m|\r?\n)'
+      - assert:
+          screen:
+            contains: "gup.test/outdated@v1.0.0"
+
+  - name: stderr on a Windows console is colored while stdout is a Git Bash pipe
+    only:
+      os: windows
+    env: *iso
+    steps:
+      - run:
+          command: go install gup.test/moved/cmd/tool@v1.0.0
+      - pty:
+          command: pipeterm -escapes-off -stdout-only -name msys-ID-pty0-to-master gup update tool
+          env: *iso
+          cols: 200
+          timeout: 60s
+      - assert:
+          exit_code: 1
+          stdout:
+            matches: 'gup:\x1b\[93mERROR ?\x1b\[0?m ?: '
+      - assert:
+          screen:
+            contains: "gup:ERROR: "
 
   # ---------------------------------------- Git Bash, MSYS2 and Cygwin (Windows)
 

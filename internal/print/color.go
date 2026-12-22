@@ -11,10 +11,18 @@ const (
 	sgrHiYellow = "93"
 )
 
-// NoColor turns color off for everything gup prints. It starts out as colorOff
-// decides, and --no-color sets it. Stdout alone decides, so the
+// NoColor turns color off for everything gup prints. It starts out as
+// startsWithoutColor decides, and --no-color sets it. Stdout alone decides, so the
 // messages on stderr are colored exactly when the results on stdout are.
-var NoColor = colorOff(os.Getenv("NO_COLOR"), os.Getenv("TERM"), isColorTerminal(os.Stdout)) //nolint:gochecknoglobals // one process-wide preference
+var NoColor = startsWithoutColor() //nolint:gochecknoglobals // one process-wide preference
+
+func startsWithoutColor() bool {
+	terminal := isColorTerminal(os.Stdout)
+	// Only for its effect on Windows, where a console has to be switched to escape
+	// sequences: stderr can be a console while stdout is a Git Bash pipe.
+	isColorTerminal(os.Stderr)
+	return colorOff(os.Getenv("NO_COLOR"), os.Getenv("TERM"), terminal)
+}
 
 // colorOff applies the conventions for opting out of color: a non-empty NO_COLOR
 // (https://no-color.org/), a terminal that calls itself dumb, or no terminal.
