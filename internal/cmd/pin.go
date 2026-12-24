@@ -105,19 +105,19 @@ func completeFirstArgPathBinaries(cmd *cobra.Command, args []string, toComplete 
 // validated so an unsafe pin (empty, or a channel keyword such as "latest") is
 // rejected up front.
 func parsePinArgs(args []string) (target, version string, err error) {
-	switch len(args) {
-	case pinMinArgs:
+	if len(args) < pinMinArgs || len(args) > pinMaxArgs {
+		return "", "", errors.New("pin takes a tool and a version")
+	}
+	if len(args) < pinMaxArgs {
 		at := strings.LastIndex(args[0], "@")
 		if at < 0 {
 			return "", "", fmt.Errorf("missing version: use 'gup pin %s VERSION' or 'gup pin %s@VERSION'", args[0], args[0])
 		}
 		target = strings.TrimSpace(args[0][:at])
 		version = strings.TrimSpace(args[0][at+1:])
-	case pinMaxArgs:
+	} else {
 		target = strings.TrimSpace(args[0])
 		version = strings.TrimSpace(args[1])
-	default:
-		return "", "", errors.New("pin takes a tool and a version")
 	}
 
 	// A tool name or import path never contains "@", so one left in the target
