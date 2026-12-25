@@ -18,7 +18,7 @@ import (
 
 func newRemoveCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "remove",
+		Use:     cmdNameRemove + " BINARY...",
 		Aliases: []string{"rm"},
 		Short:   "Remove the binary under $GOPATH/bin or $GOBIN",
 		Long: `Remove command in $GOPATH/bin or $GOBIN.

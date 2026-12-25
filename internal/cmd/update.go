@@ -22,7 +22,7 @@ const latestKeyword = "latest"
 
 func newUpdateCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   cmdNameUpdate,
+		Use:   cmdNameUpdate + " [BINARY...]",
 		Short: "Update binaries installed by 'go install'",
 		Example: `  gup update
   gup update --dry-run

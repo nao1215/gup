@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Fixed
+
+* The usage line of `gup update`, `gup check` and `gup remove` now shows the binary names they accept, e.g. `gup update [BINARY...] [flags]`.
+
 ## [v1.12.3](https://github.com/nao1215/gup/compare/v1.12.2...v1.12.3) (2026-12-22)
 
 ### Changed
