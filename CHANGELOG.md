@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Changed
+
+* gup is in Scoop's main bucket, so `scoop install gup` works without adding a bucket first. The README and the install page now show that one command.
+
 ### Fixed
 
 * The usage line of `gup update`, `gup check` and `gup remove` now shows the binary names they accept, e.g. `gup update [BINARY...] [flags]`.
