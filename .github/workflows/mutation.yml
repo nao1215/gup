@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: nao1215/setup-gomagi@9477e2d6387b7f41b36c6ec184284d5c1b5a9676 # v0.1.0
+      - uses: nao1215/setup-gomagi@f5db839d04e988218eaf23a80469941bf6ed67cc # v0.2.0
       - name: Mutate every package
         run: gomagi run --workers 4 --output mutation.html ./...
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
